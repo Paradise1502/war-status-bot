@@ -115,7 +115,7 @@ SEASON_CONFIG = {
 }
 
 # The current season's start date. Merits exports should use it as their start
-# date so they stay cumulative; ingest warns when one doesn't.
+# date so they stay cumulative; ingest refuses one that doesn't.
 SEASON_START = SEASON_CONFIG[DEFAULT_SEASON]["start"]
 
 
@@ -1423,6 +1423,14 @@ async def ingest_merits_file(attachment, server=None, dates_given=(), ingested_b
 
     if period_end < period_start:
         raise ValueError("The end date is before the start date.")
+    # Every export in a season must share the season start, or windows (which
+    # subtract one export from another) come out wrong. Refuse instead of
+    # storing, so a leftover export from an earlier season can't land here.
+    if period_start != SEASON_START:
+        raise ValueError(
+            f"Start date is {period_start}, but {season_cfg(DEFAULT_SEASON)['label']} "
+            f"started {SEASON_START}. Not stored: export again from {SEASON_START}."
+        )
 
     raw = await attachment.read()
     headers, rows = db.parse_scan_file(raw, attachment.filename)
@@ -1440,11 +1448,6 @@ async def ingest_merits_file(attachment, server=None, dates_given=(), ingested_b
     warnings = []
     if result["replaced"] is not None:
         warnings.append(f"↻ Replaced the existing export for {period_end}.")
-    if period_start != SEASON_START:
-        warnings.append(
-            f"⚠️ Start date is **{period_start}**, expected **{SEASON_START}**. "
-            f"Windows need every export to share a start date."
-        )
     return server, period_start, period_end, result, warnings
 
 
@@ -3644,204 +3647,6 @@ async def progress(ctx, *args):
 
         except Exception as e:
             await ctx.send(f"❌ **Error:** {e}")
-
-@bot.command()
-async def matchups2(ctx, season: str = "test"):
-    allowed_channels = {1515777892016193656}
-    if ctx.channel.id not in allowed_channels:
-        await ctx.send("❌ Command not allowed here.")
-        return
-
-    try:
-        season = season.lower()
-        sheet_name = SEASON_SHEETS.get(season, season)
-
-        tabs = await open_worksheets(sheet_name)
-        if len(tabs) < 2:
-            await ctx.send("❌ Not enough sheets to compare.")
-            return
-
-        latest = tabs[-1]
-        previous = tabs[-2]
-        data_latest = await asyncio.to_thread(latest.get_all_values)
-        data_prev   = await asyncio.to_thread(previous.get_all_values)
-        headers = data_latest[0]
-
-        # header lookups with safe fallback to known positions (0-based)
-        def find_idx(name, fallback):
-            return headers.index(name) if name in headers else fallback
-
-        def to_int(val):
-            try:
-                v = str(val).replace(',', '').replace(' ', '').strip()
-                if v in ("", "-"): return 0
-                return int(v)
-            except:
-                return 0
-
-        def fmt_gain(n): return f"+{n:,}" if n > 0 else f"{n:,}"
-        def format_title_with_dates(prev_name, latest_name):
-            return f"📊 War Matchups ({prev_name} → {latest_name})"
-
-        def emoji_bracket(server):
-            return {
-                "375": "🔴 ", "99": "🔴 ", "249": "🔴 ",
-                "40": "🔵 ", "92": "🔵 ", "49": "🔵 "
-            }.get(server, "")
-
-        SERVER_MAP = {
-            "375": "NVR", "99": "BTX", "92": "wAo", "249": "WB",
-            "40": "TFS", "49": "NTS"
-        }
-        matchups = [("375", "40"), ("99", "92"), ("249", "49")]
-
-        # indices
-        id_idx     = find_idx("lord_id",        0)
-        server_idx = find_idx("home_server",    5)
-        dead_idx   = find_idx("units_dead",     17)
-        heal_idx   = find_idx("units_healed",   18)
-        gold_idx   = find_idx("gold_spent",     31)
-        wood_idx   = find_idx("wood_spent",     32)
-        ore_idx    = find_idx("stone_spent",    33)
-        mana_idx   = find_idx("mana_spent",     34)
-        merits_idx = find_idx("merits (only 50m+ power)", 11)  # fallback near K/L if header missing
-
-        # tiers (AK..AO → 36..40 fallback)
-        t5_idx = find_idx("t5_kills", 36)
-        t4_idx = find_idx("t4_kills", 37)
-        t3_idx = find_idx("t3_kills", 38)
-        t2_idx = find_idx("t2_kills", 39)
-        t1_idx = find_idx("t1_kills", 40)
-
-        max_needed_idx = max(mana_idx, t1_idx, merits_idx)
-
-        # prev rows by lord_id (keep last occurrence)
-        prev_map = {
-            row[id_idx]: row for row in data_prev[1:]
-            if len(row) > max_needed_idx and row[id_idx]
-        }
-
-        # aggregate
-        stat_map = {s: {
-            "kills": 0, "kills_gain": 0,
-            "dead": 0,  "dead_gain": 0,
-            "healed": 0,"healed_gain": 0,
-            "gold": 0, "wood": 0, "ore": 0, "mana": 0,
-            "merits": 0, "merits_gain": 0,
-            "t5": 0, "t5_gain": 0,
-            "t4": 0, "t4_gain": 0,
-            "t3": 0, "t3_gain": 0,
-            "t2": 0, "t2_gain": 0,
-            "t1": 0, "t1_gain": 0,
-        } for s in SERVER_MAP}
-
-        for row in data_latest[1:]:
-            if len(row) <= max_needed_idx:
-                continue
-
-            # MUST exist in both sheets
-            lid = (row[id_idx] or "").strip()
-            prev_row = prev_map.get(lid)
-            if not lid or prev_row is None:
-                continue
-
-            # server (use latest, normalized to digits)
-            sid_raw = (row[server_idx] or "").strip()
-            sid = "".join(ch for ch in sid_raw if ch.isdigit())
-            if sid not in SERVER_MAP:
-                continue
-
-            # current
-            dead = to_int(row[dead_idx]);   heal = to_int(row[heal_idx])
-            gold = to_int(row[gold_idx]);   wood = to_int(row[wood_idx])
-            ore  = to_int(row[ore_idx]);    mana = to_int(row[mana_idx])
-            merits = to_int(row[merits_idx])
-            t5 = to_int(row[t5_idx]); t4 = to_int(row[t4_idx]); t3 = to_int(row[t3_idx])
-            t2 = to_int(row[t2_idx]); t1 = to_int(row[t1_idx])
-
-            # previous
-            dead_prev = to_int(prev_row[dead_idx]);   heal_prev = to_int(prev_row[heal_idx])
-            gold_prev = to_int(prev_row[gold_idx]);   wood_prev = to_int(prev_row[wood_idx])
-            ore_prev  = to_int(prev_row[ore_idx]);    mana_prev = to_int(prev_row[mana_idx])
-            merits_prev = to_int(prev_row[merits_idx])
-            t5_prev = to_int(prev_row[t5_idx]); t4_prev = to_int(prev_row[t4_idx]); t3_prev = to_int(prev_row[t3_idx])
-            t2_prev = to_int(prev_row[t2_idx]); t1_prev = to_int(prev_row[t1_idx])
-
-            s = stat_map[sid]
-            # totals (restricted to IDs present in both)
-            s["dead"]   += dead
-            s["healed"] += heal
-            s["merits"] += merits
-            s["t5"]     += t5; s["t4"] += t4; s["t3"] += t3; s["t2"] += t2; s["t1"] += t1
-            # deltas
-            s["dead_gain"]    += (dead   - dead_prev)
-            s["healed_gain"]  += (heal   - heal_prev)
-            s["gold"]         += (gold   - gold_prev)
-            s["wood"]         += (wood   - wood_prev)
-            s["ore"]          += (ore    - ore_prev)
-            s["mana"]         += (mana   - mana_prev)
-            s["merits_gain"]  += (merits - merits_prev)
-            s["t5_gain"]      += (t5 - t5_prev)
-            s["t4_gain"]      += (t4 - t4_prev)
-            s["t3_gain"]      += (t3 - t3_prev)
-            s["t2_gain"]      += (t2 - t2_prev)
-            s["t1_gain"]      += (t1 - t1_prev)
-
-        # derive kills from tiers so totals match breakdown
-        for sid, s in stat_map.items():
-            tier_total = s["t5"] + s["t4"] + s["t3"] + s["t2"] + s["t1"]
-            tier_gain  = s["t5_gain"] + s["t4_gain"] + s["t3_gain"] + s["t2_gain"] + s["t1_gain"]
-            s["kills"] = tier_total
-            s["kills_gain"] = tier_gain
-
-        def format_side(name, stats):
-            return (
-                f"{name}\n"
-                f"\n"
-                f"▶ Combat Stats\n"
-                f"⚔️ Kills:   {stats['kills']:,} ({fmt_gain(stats['kills_gain'])})\n"
-                f"💀 Deads:   {stats['dead']:,} ({fmt_gain(stats['dead_gain'])})\n"
-                f"❤️ Heals:   {stats['healed']:,} ({fmt_gain(stats['healed_gain'])})\n"
-                f"🏅 Merits:  {stats['merits']:,} ({fmt_gain(stats['merits_gain'])})\n"
-                f"\n"
-                f"▶ Kill Breakdown\n"
-                f"🟥 T5: {stats['t5']:,} ({fmt_gain(stats['t5_gain'])})\n"
-                f"🟦 T4: {stats['t4']:,} ({fmt_gain(stats['t4_gain'])})\n"
-                f"🟩 T3: {stats['t3']:,} ({fmt_gain(stats['t3_gain'])})\n"
-                f"🟨 T2: {stats['t2']:,} ({fmt_gain(stats['t2_gain'])})\n"
-                f"⬜ T1: {stats['t1']:,} ({fmt_gain(stats['t1_gain'])})\n"
-                f"\n"
-                f"▶ Resources Spent (Δ)\n"
-                f"💰 Gold:  {stats['gold']:,}\n"
-                f"🪵 Wood:  {stats['wood']:,}\n"
-                f"⛏️ Ore:   {stats['ore']:,}\n"
-                f"💧 Mana:  {stats['mana']:,}\n"
-            )
-
-        title = format_title_with_dates(previous.title, latest.title)
-
-        for a, b in matchups:
-            name_a = f"{emoji_bracket(a)}{SERVER_MAP[a]}"
-            name_b = f"{emoji_bracket(b)}{SERVER_MAP[b]}"
-            stats_a = stat_map[a]
-            stats_b = stat_map[b]
-
-            block = (
-                f"{name_a} vs {name_b}\n\n"
-                f"{format_side(name_a, stats_a)}"
-                f"\n━━━━━━━━━━━━━━\n\n"
-                f"{format_side(name_b, stats_b)}"
-            )
-
-            embed = discord.Embed(
-                title=f"{title} — {SERVER_MAP[a]} vs {SERVER_MAP[b]}",
-                description=f"```{block}```",
-                color=0x00ffcc
-            )
-            await ctx.send(embed=embed)
-
-    except Exception as e:
-        await ctx.send(f"❌ Error: {e}")
 
 # =============================================================================
 # !matchups — head-to-head war comparison (power, combat, RSS healing, merits)
