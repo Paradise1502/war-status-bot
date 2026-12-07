@@ -35,11 +35,13 @@ SEASON_SHEETS = {
     "statue": "NVR - SoS2 Statue",
     # No Google Sheet — this season lives only in the database (!ingest sos8)
     "sos8": None,
+    # SoS3, Dec 2026. "sos3" is already the old NxW sheet, hence "sos3b".
+    "sos3b": None,
 }
 
 SERVER_375_SHEET = "Call of Dragons - Server 375 Stats"
 
-DEFAULT_SEASON = "sos8"
+DEFAULT_SEASON = "sos3b"
 
 # =============================================================================
 # SEASON CONFIG
@@ -51,35 +53,47 @@ DEFAULT_SEASON = "sos8"
 # Every server you've ever encountered. Add new opponents here as you meet them.
 # lb.py has its own copy for defaults; this merges into it.
 ALL_SERVERS = {
-    # SoS8
+    # SoS3 (Dec 2026). Summoners (us): 375, 345, 320, 719. Hunters: 60, 620, 269, 283.
+    # 60 is 100 or less, so in commands it's typed as DICE or s60.
     "375": "NVR",
+    "345": "45VV",
+    "320": "EVG",
+    "719": "DL19",
+    "60":  "DICE",
+    "620": "PGD",
+    "269": "TWSK",
+    "283": "RFF",
+    # SoS8
     "509": "-I-",
     "221": "21SW",
     "249": "WB",
     "357": "YSS",
-    "283": "RFF",
     "701": "HOT",
     # earlier seasons — kept so old data still shows names
     "756": "SAB",
     "341": "NW:E",
-    "320": "EvG",
     "5":   "OMG",
 }
 
 SERVER_COLORS = {
-    # our side: blues and greens
+    # SoS3 — our side: blues and greens
     "375": 0x3498DB,
-    "509": 0x1ABC9C,
-    "221": 0x2ECC71,
-    "249": 0x27AE60,
-    # their side: reds and oranges
-    "357": 0xE74C3C,
-    "283": 0xE67E22,
-    "701": 0xC0392B,
+    "345": 0x1ABC9C,
+    "320": 0x2ECC71,
+    "719": 0x27AE60,
+    # SoS3 — their side: reds and oranges
+    "60":  0xE74C3C,
+    "620": 0xC0392B,
+    "269": 0xE67E22,
+    "283": 0xD35400,
     # earlier seasons
+    "509": 0x16A085,
+    "221": 0x58D68D,
+    "249": 0x229954,
+    "357": 0xEC7063,
+    "701": 0xA93226,
     "756": 0xE67E22,
     "341": 0x9B59B6,
-    "320": 0x2ECC71,
     "5":   0xF1C40F,
 }
 
@@ -108,6 +122,19 @@ SEASON_CONFIG = {
         "matchups": [
             (["375", "509"], ["357"]),          # NVR + -I-  vs  YSS
             (["221", "249"], ["283", "701"]),   # 21SW + WB  vs  RFF + HOT
+        ],
+    },
+
+    "sos3b": {
+        "label": "SoS3",
+        "start": date(2026, 12, 11),
+        "end":   date(2027, 1, 18),
+        "home":  "375",
+        # Our fronts (NVR + 45VV), then the whole camp for the Final Zone.
+        "matchups": [
+            (["375", "345"], ["60", "620"]),                        # Zone 2: NVR + 45VV  vs  DICE + PGD
+            (["375", "345"], ["269", "283"]),                       # Zone 3: NVR + 45VV  vs  TWSK + RFF
+            (["375", "345", "320", "719"], ["60", "620", "269", "283"]),  # Final Zone: Summoners vs Hunters
         ],
     },
 
@@ -4204,9 +4231,10 @@ REPORT_SETTLE_MINUTES = 10    # ... and once our newest export has been in this 
 REMINDER_HOUR_UTC = 15        # reminders checked from 15:00 UTC (after the 14:30 export)
 SCAN_REMINDER_AFTER_DAYS = 3  # scan reminder once the newest scan is this many days old
 SCAN_REMINDER_USER_ID = 342949093401821195   # who the scan reminder pings
-# Off switch for the daily report and the scan/export reminders. Set to True
-# again (and add the new season to SEASON_CONFIG) when the next season starts.
-AUTOMATION_ENABLED = False
+# Off switch for the daily report and the scan/export reminders. They also stay
+# quiet by themselves before the season's start and 2 days after its end
+# (_season_running), so this can be True ahead of the start date.
+AUTOMATION_ENABLED = True
 LORD_ID_RE = re.compile(r"^\d{5,12}$")
 
 
@@ -6292,7 +6320,7 @@ def _help_embed(key, is_admin=False):
         embed.description = (
             "**📥 Daily uploads** — attach the file to the message\n"
             "```\n"
-            "!ingest sos8              the scan CSV\n"
+            "!ingest sos3b             the scan CSV\n"
             "!ingestmerits             merits export — server read\n"
             "                          from the filename\n"
             "!ingestmerits 357         force a server\n"
@@ -6301,9 +6329,9 @@ def _help_embed(key, is_admin=False):
             "replaces it, so a bad upload is safe to redo.\n\n"
             "**🗂️ Managing stored data**\n"
             "```\n"
-            "!scans sos8               list stored scan dates\n"
-            "!scans sos8_s375          list 375 merits exports\n"
-            "!unscan sos8 2026-10-20   delete one day\n"
+            "!scans sos3b              list stored scan dates\n"
+            "!scans sos3b_s375         list 375 merits exports\n"
+            "!unscan sos3b 2026-12-20  delete one day\n"
             "!backfill sos2            import old sheet tabs\n"
             "!resync                   force a cache refresh\n"
             "```\n"
@@ -6441,7 +6469,7 @@ COMMAND_HELP = {
                  "`!matchups` · `!matchups nvr yss 1d` · `!matchups nvr+-i- yss`"),
     "groupleaderboard": ("🏆 !gl [window]", "Sun vs Moon rankings."),
     "excluded": ("🚫 !excluded", "Accounts excluded from all stats."),
-    "scans": ("🗂️ !scans <dataset>", "Stored dates.\n`!scans sos8` · `!scans sos8_s375`"),
+    "scans": ("🗂️ !scans <dataset>", "Stored dates.\n`!scans sos3b` · `!scans sos3b_s375`"),
 }
 
 
