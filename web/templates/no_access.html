@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}No access{% endblock %}
+{% block body %}
+<div class="login">
+  <div class="art" role="img" aria-label="NVR crest: Never Rivaled"></div>
+  <div class="panel">
+    <h1>No access</h1>
+    {% if level == 'member' and access != 'members' %}
+    <p class="muted">NVR Stats is open to officers only while it is being tested. It will open to all NVR members soon.</p>
+    {% else %}
+    <p class="muted">Your Discord account doesn't have the {{ 'NVR Member' if access == 'members' else 'Officers' }} role in the NVR server. If you think this is wrong, ask an officer in Discord.</p>
+    {% endif %}
+    <div><a class="btn ghost" href="/login">Back to login</a></div>
+  </div>
+</div>
+{% endblock %}

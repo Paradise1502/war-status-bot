@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=1200">
+  <meta name="robots" content="noindex, nofollow">
+  <title>{% block title %}NVR Stats{% endblock %} · NVR Stats</title>
+  <link rel="icon" href="/static/favicon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Inter:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="/static/site.css">
+</head>
+<body>
+{% block body %}
+<div class="shell">
+  <aside class="side">
+    <div class="brand">
+      <img src="/static/nvr-crest.png" alt="" width="44" height="44">
+      <div><div class="display">NVR Stats</div><small>Never Rivaled</small></div>
+    </div>
+    <nav class="nav" aria-label="Main">
+      <a href="/?season={{ season }}" {% if active == 'overview' %}aria-current="page"{% endif %}>Overview</a>
+      <a href="/leaderboards?season={{ season }}" {% if active == 'leaderboards' %}aria-current="page"{% endif %}>Leaderboards</a>
+      <a href="/leaderboards?season={{ season }}&board=infantry" {% if active == 'troops' %}aria-current="page"{% endif %}>Troop merits</a>
+      <a href="/progress?season={{ season }}" {% if active == 'progress' %}aria-current="page"{% endif %}>Progress</a>
+      <div class="nav-label">Coming next</div>
+      <span>Player pages <span class="soon">Soon</span></span>
+      <span>Sun vs Moon <span class="soon">Soon</span></span>
+      <span>Matchups <span class="soon">Soon</span></span>
+      {% if is_officer %}<span>Officer checks <span class="soon">Soon</span></span>{% endif %}
+    </nav>
+    <div class="who">
+      {% if avatar %}<img src="{{ avatar }}" alt="" width="32" height="32">{% else %}<div class="initial">{{ (user.username or '?')[:1] }}</div>{% endif %}
+      <div>
+        <div class="name" title="{{ user.username }}">{{ user.username }}</div>
+        <div class="role">{{ user.level }}</div>
+      </div>
+      <form method="post" action="/logout"><button class="btn ghost small" type="submit">Log out</button></form>
+    </div>
+  </aside>
+  <main class="main">
+    {% block content %}{% endblock %}
+  </main>
+</div>
+{% endblock %}
+</body>
+</html>

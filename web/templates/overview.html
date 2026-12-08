@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% from "_macros.html" import rank_cell, player_cell %}
+{% block title %}Overview{% endblock %}
+{% block content %}
+{% set cfg = info.season %}
+<div class="head">
+  <div>
+    <h1>{{ cfg.label }} Overview</h1>
+    <p>
+      {% if cfg.start %}{{ cfg.start.strftime('%d %b %Y') }}{% endif %}{% if cfg.end %} to {{ cfg.end.strftime('%d %b %Y') }}{% endif %}
+      {% if day is not none %} · {% if day == 0 %}starts soon{% else %}day {{ day }} of {{ total_days }}{% endif %}{% endif %}
+      · {{ cfg.home|server }}, players with 50M+ highest power
+    </p>
+  </div>
+  <form class="filters" method="get" style="margin:0">
+    <label>Season
+      <select name="season" onchange="this.form.submit()">
+        {% for s in seasons %}<option value="{{ s.key }}" {% if s.key == season %}selected{% endif %}>{{ s.label }}</option>{% endfor %}
+      </select>
+    </label>
+    <noscript><button class="btn small" type="submit">Show</button></noscript>
+  </form>
+</div>
+
+{% if info.scan_error and info.merits_error %}
+<div class="notice">No data for {{ cfg.label }} yet. {{ info.scan_error }} The site fills in automatically once the daily scan and merits export arrive.</div>
+{% endif %}
+
+<div class="grid kpis">
+  {% set sc = info.scan %}{% set me = info.merits %}
+  <div class="card kpi hl"><div class="label">Mana gathered</div>
+    <div class="value" title="{{ sc.sums.mana|full if sc else '' }}">{{ sc.sums.mana|fmt if sc else '–' }}</div>
+    <div class="sub">{{ sc.sums.mana|dollars if sc else 'needs two scans' }}</div></div>
+  <div class="card kpi hl"><div class="label">Mana used (healing)</div>
+    <div class="value" title="{{ me.heal_mana|full if me else '' }}">{{ me.heal_mana|fmt if me else '–' }}</div>
+    <div class="sub">{{ me.heal_mana|dollars if me else 'needs a merits export' }}</div></div>
+  <div class="card kpi"><div class="label">Merits</div>
+    <div class="value" title="{{ me.total|full if me else '' }}">{{ me.total|fmt if me else '–' }}</div>
+    <div class="sub">{% if me %}{{ me.enemy|fmt }} enemy{% endif %}</div></div>
+  <div class="card kpi"><div class="label">Kills</div>
+    <div class="value" title="{{ sc.sums.units_killed|full if sc else '' }}">{{ sc.sums.units_killed|fmt if sc else '–' }}</div><div class="sub">&nbsp;</div></div>
+  <div class="card kpi"><div class="label">Deads</div>
+    <div class="value" title="{{ sc.sums.units_dead|full if sc else '' }}">{{ sc.sums.units_dead|fmt if sc else '–' }}</div><div class="sub">&nbsp;</div></div>
+  <div class="card kpi"><div class="label">Units healed</div>
+    <div class="value" title="{{ sc.sums.units_healed|full if sc else '' }}">{{ sc.sums.units_healed|fmt if sc else '–' }}</div>
+    <div class="sub">{% if sc %}{{ sc.players }} players{% endif %}</div></div>
+</div>
+
+<div class="grid three">
+  <section class="card">
+    <div class="card-head"><h2>Top mana gathered</h2><a href="/leaderboards?season={{ season }}&board=mana">All</a></div>
+    {% if info.scan %}
+    <table class="compact"><tbody>
+      {% for e in info.scan.top_mana %}<tr>{{ rank_cell(loop.index) }}{{ player_cell(e, season) }}<td class="num" title="{{ e.value|full }}">{{ e.value|fmt }}</td></tr>{% endfor %}
+    </tbody></table>
+    <p class="fineprint">Scans {{ info.scan.from }} to {{ info.scan.to }}</p>
+    {% else %}<p class="muted">{{ info.scan_error }}</p>{% endif %}
+  </section>
+  <section class="card">
+    <div class="card-head"><h2>Top mana used</h2><a href="/leaderboards?season={{ season }}&board=manaused">All</a></div>
+    {% if info.merits %}
+    <table class="compact"><tbody>
+      {% for e in info.merits.top_heal %}<tr>{{ rank_cell(loop.index) }}{{ player_cell(e, season) }}<td class="num" title="{{ e.value|full }}">{{ e.value|fmt }}</td></tr>{% endfor %}
+    </tbody></table>
+    <p class="fineprint">{{ info.merits.label }}</p>
+    {% else %}<p class="muted">{{ info.merits_error }}</p>{% endif %}
+  </section>
+  <section class="card">
+    <div class="card-head"><h2>Top merits</h2><a href="/leaderboards?season={{ season }}&board=merits">All</a></div>
+    {% if info.merits %}
+    <table class="compact"><tbody>
+      {% for e in info.merits.top_merits %}<tr>{{ rank_cell(loop.index) }}{{ player_cell(e, season) }}<td class="num" title="{{ e.value|full }}">{{ e.value|fmt }}</td></tr>{% endfor %}
+    </tbody></table>
+    <p class="fineprint">{{ info.merits.label }}</p>
+    {% else %}<p class="muted">{{ info.merits_error }}</p>{% endif %}
+  </section>
+</div>
+{% endblock %}

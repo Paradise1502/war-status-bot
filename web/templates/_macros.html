@@ -1,0 +1,43 @@
+{% macro season_window(seasons, season, window_choices, window_choice, date_from, date_to) %}
+  <label>Season
+    <select name="season">
+      {% for s in seasons %}
+      <option value="{{ s.key }}" {% if s.key == season %}selected{% endif %}>{{ s.label }}{% if not s.scans %} (no scans yet){% endif %}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <label>Window
+    <select name="window" data-window>
+      {% for key, label in window_choices %}
+      <option value="{{ key }}" {% if key == window_choice %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+      <option value="custom" {% if window_choice == 'custom' %}selected{% endif %}>Custom dates</option>
+    </select>
+  </label>
+  <label data-custom {% if window_choice != 'custom' %}hidden{% endif %}>From
+    <input type="date" name="from" value="{{ date_from }}">
+  </label>
+  <label data-custom {% if window_choice != 'custom' %}hidden{% endif %}>To
+    <input type="date" name="to" value="{{ date_to }}">
+  </label>
+{% endmacro %}
+
+{% macro window_script() %}
+<script>
+  // Show the date fields only for "Custom dates"
+  document.querySelectorAll("[data-window]").forEach(function (sel) {
+    sel.addEventListener("change", function () {
+      document.querySelectorAll("[data-custom]").forEach(function (el) { el.hidden = sel.value !== "custom"; });
+    });
+  });
+</script>
+{% endmacro %}
+
+{% macro rank_cell(i) %}<td class="rank num {% if i <= 3 %}r{{ i }}{% endif %}">{{ i }}</td>{% endmacro %}
+
+{% macro player_cell(e, season) %}
+<td class="player">
+  {% if e.alliance %}<span class="tag">{{ e.alliance }}</span>{% endif %}<a href="/progress?season={{ season }}&ids={{ e.lord_id }}">{{ e.name }}</a>
+  <small>{{ e.lord_id }}{% if e.server %} · {{ e.server|server }}{% endif %}</small>
+</td>
+{% endmacro %}

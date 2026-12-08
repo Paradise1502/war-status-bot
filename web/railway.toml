@@ -1,0 +1,9 @@
+# Railway settings for the NVR Stats website service.
+# In Railway: website service > Settings > Config-as-code > Railway Config File = /web/railway.toml
+# (The bot service keeps its own settings; this file only applies where it is selected.)
+
+[deploy]
+startCommand = "uvicorn web.app:app --host 0.0.0.0 --port $PORT"
+healthcheckPath = "/healthz"
+healthcheckTimeout = 60
+restartPolicyType = "ON_FAILURE"

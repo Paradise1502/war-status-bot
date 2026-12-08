@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% from "_macros.html" import season_window, window_script, rank_cell, player_cell %}
+{% block title %}{{ board.title }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div>
+    <h1>{{ 'Top' if top else 'Lowest' }} {{ board.title }}</h1>
+    <p>{{ server|server }}{% if result.label %} · {{ result.label }}{% endif %}{% if result.total is defined %} · {{ result.total }} players eligible{% endif %} · same as <code>{{ board.command }}</code></p>
+  </div>
+  {% if result.entries %}
+  <a class="btn ghost" href="{{ request.url.include_query_params(format='csv') }}">Download CSV</a>
+  {% endif %}
+</div>
+
+<div class="lb">
+  <nav class="card boardlist" aria-label="Leaderboards">
+    {% for group, items in groups.items() %}
+    <h3>{{ group }}</h3>
+    {% for b in items %}
+    <a href="{{ request.url.include_query_params(board=b.key) }}" {% if b.key == board.key %}aria-current="page"{% endif %}>{{ b.title }}</a>
+    {% endfor %}
+    {% endfor %}
+  </nav>
+
+  <div>
+    <form class="filters" method="get">
+      <input type="hidden" name="board" value="{{ board.key }}">
+      {{ season_window(seasons, season, window_choices, window_choice, date_from, date_to) }}
+      <label>Server
+        <select name="server">
+          {% for s in servers %}<option value="{{ s }}" {% if s == server %}selected{% endif %}>{{ s|server }}</option>{% endfor %}
+          {% if not board.single_server %}<option value="all" {% if server == 'all' %}selected{% endif %}>All servers this season</option>{% endif %}
+        </select>
+      </label>
+      <label>Order
+        <select name="order">
+          <option value="top" {% if top %}selected{% endif %}>Highest first</option>
+          <option value="low" {% if not top %}selected{% endif %}>Lowest first</option>
+        </select>
+      </label>
+      <label>Show
+        <select name="n">
+          {% for n in [10, 25, 50, 100, 200] %}<option value="{{ n }}" {% if n == limit %}selected{% endif %}>{{ n }}</option>{% endfor %}
+        </select>
+      </label>
+      <button class="btn" type="submit">Show</button>
+    </form>
+
+    {% if result.error %}
+    <div class="notice">{{ result.error }}</div>
+    {% elif not shown %}
+    <div class="notice">No players matched those filters.</div>
+    {% else %}
+    <div class="card" style="padding:6px 8px">
+      <table>
+        <thead><tr>
+          <th class="num">#</th><th>Player</th><th class="num">Power</th>
+          {% if board.key == 'traded' %}<th class="num">Total</th><th class="num">Enemy</th>{% endif %}
+          {% if board.key == 'manaused' %}<th class="num">T5 healed</th><th class="num">T4 healed</th>{% endif %}
+          <th class="num">{{ board.title }}</th><th style="width:22%"><span class="sr-only">Share of the leader</span></th>
+        </tr></thead>
+        <tbody>
+        {% for e in shown %}
+          <tr>
+            {{ rank_cell(loop.index) }}{{ player_cell(e, season) }}
+            <td class="num muted" title="{{ e.power|full }}">{{ e.power|fmt }}</td>
+            {% if board.key == 'traded' %}<td class="num">{{ e.total|fmt }}</td><td class="num">{{ e.enemy|fmt }}</td>{% endif %}
+            {% if board.key == 'manaused' %}<td class="num">{{ e.t5|fmt }}</td><td class="num">{{ e.t4|fmt }}</td>{% endif %}
+            <td class="num" title="{{ e.value|full }}"><strong>{{ e.value|fmt }}</strong></td>
+            <td><div class="bar"><i style="width: {{ [100 * e.value / top_value, 0]|max|round(1) }}%"></i></div></td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p class="fineprint">{{ result.dates }}{% if board.note %} · {{ board.note }}{% endif %} · minimum {{ (board.min_power or 50000000)|fmt }} highest power</p>
+    {% endif %}
+  </div>
+</div>
+{{ window_script() }}
+{% endblock %}
