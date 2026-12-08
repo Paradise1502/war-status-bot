@@ -49,6 +49,21 @@ def level_from_roles(role_ids):
     return None
 
 
+def access_level(user_id, role_ids):
+    """
+    The level a user gets, or None if they may not log in. role_ids is None
+    when they aren't in the NVR server at all.
+    """
+    if role_ids is None:
+        return None
+    level = level_from_roles(role_ids)
+    if level and level_allowed(level):
+        return level
+    if int(user_id) in config.TESTER_IDS:
+        return level or "member"      # tester: member access while the site is officers-only
+    return None
+
+
 def level_allowed(level):
     if level == "admin":
         return True
@@ -234,8 +249,8 @@ async def session_user(token):
         # Discord or the bot token is down: keep the session for a while
         return user if age < config.ROLE_CHECK_GRACE_SECONDS else None
 
-    level = level_from_roles(roles) if roles is not None else None
-    if not level or not level_allowed(level):
+    level = access_level(row["user_id"], roles)
+    if not level:
         await end_session(token)
         return None
     await _write(

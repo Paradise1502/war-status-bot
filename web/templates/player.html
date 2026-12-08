@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}{{ info.name or info.id }}{% endblock %}
+{% block content %}
+{% if not info.found %}
+<div class="head"><div><h1>Player {{ info.id }}</h1></div></div>
+<div class="notice">{{ info.id }} isn't in any scan or merits export for this season yet.</div>
+{% else %}
+<div class="head">
+  <div>
+    <h1>{% if info.alliance %}<span class="tag" style="font-family:Inter;font-size:13px;vertical-align:middle">{{ info.alliance }}</span>{% endif %}{{ info.name }}</h1>
+    <p>{{ info.id }} · {{ info.server|server }}{% if info.team %} · Team <strong class="team-{{ info.team|lower }}">{{ info.team }}</strong>{% endif %}</p>
+  </div>
+  <form class="filters" method="get" style="margin:0">
+    <label>Season
+      <select name="season" onchange="this.form.submit()">
+        {% for s in seasons %}<option value="{{ s.key }}" {% if s.key == season %}selected{% endif %}>{{ s.label }}</option>{% endfor %}
+      </select>
+    </label>
+    <a class="btn ghost" href="/progress?season={{ season }}&ids={{ info.id }}">Progress for a window</a>
+  </form>
+</div>
+
+<div class="grid kpis" style="grid-template-columns:repeat(4,1fr)">
+  <div class="card kpi hl"><div class="label">Highest power</div><div class="value" title="{{ info.highest_power|full }}">{{ info.highest_power|fmt }}</div>
+    <div class="sub">{% if info.power is defined %}{{ info.power|fmt }} now{% endif %}</div></div>
+  {% set sh = info.scan_history %}{% set mh = info.merits_history %}
+  <div class="card kpi"><div class="label">Mana gathered this season</div>
+    <div class="value">{% if sh|length > 1 %}{{ (sh[-1].mana - sh[0].mana)|fmt }}{% else %}–{% endif %}</div>
+    <div class="sub">{% if sh|length > 1 %}{{ (sh[-1].mana - sh[0].mana)|dollars }}{% endif %}</div></div>
+  <div class="card kpi"><div class="label">Mana used (healing)</div>
+    <div class="value">{% if mh %}{{ mh[-1].heal_mana|fmt }}{% else %}–{% endif %}</div>
+    <div class="sub">{% if mh %}{{ mh[-1].heal_mana|dollars }}{% endif %}</div></div>
+  <div class="card kpi"><div class="label">Merits</div>
+    <div class="value">{% if mh %}{{ mh[-1].merits|fmt }}{% else %}–{% endif %}</div>
+    <div class="sub">{% if mh %}{{ mh[-1].enemy|fmt }} enemy{% endif %}</div></div>
+</div>
+
+{% if info.dead_req %}
+<div class="notice">Dead requirement: {{ info.season_deads|default(0)|fmt }} of {{ info.dead_req|fmt }} ({{ ((info.season_deads|default(0)) / info.dead_req * 100)|round|int }}%).</div>
+{% endif %}
+
+<div class="grid" style="grid-template-columns: 1.6fr 1fr; align-items:start">
+  <div class="grid two">
+    {% for label, svg in charts %}
+    <section class="card"><h2>{{ label }}</h2>{{ svg }}</section>
+    {% endfor %}
+  </div>
+  <section class="card">
+    <div class="card-head"><h2>Ranks this season</h2><span class="faint" style="font-size:12px">{{ info.server|server }}, all players</span></div>
+    <table class="compact"><tbody>
+      {% for r in info.ranks %}
+      <tr><td><a href="/leaderboards?season={{ season }}&board={{ r.board.key }}&server={{ info.server }}">{{ r.board.title }}</a></td>
+          <td class="num">{{ r.value|fmt }}</td>
+          <td class="num"><strong {% if r.rank <= 10 %}style="color:var(--gold-hi)"{% endif %}>#{{ r.rank }}</strong> <span class="faint">/ {{ r.of }}</span></td></tr>
+      {% else %}<tr><td class="muted">No ranks yet.</td></tr>{% endfor %}
+    </tbody></table>
+  </section>
+</div>
+{% endif %}
+{% endblock %}

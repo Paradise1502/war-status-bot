@@ -60,7 +60,7 @@ Between seasons, set `AUTOMATION_ENABLED = False` and run `Disable-ScheduledTask
 
 ## NVR Stats website (`web/`)
 
-A private website with the bot's data: Overview, every leaderboard, troop merits and Progress (compare lord IDs over any window), with CSV downloads. Login is with Discord, and access depends on Discord roles in the NVR server: the Officers role (or the boss role) while testing, every NVR member once `WEB_ACCESS=members` is set. The website only reads the bot's database; its only writes are its own logins (`web_sessions`) and the login log (`web_login_log`), tables the bot creates on startup.
+A private website with the bot's data: Overview, every leaderboard, troop merits, Progress (compare lord IDs over any window), player pages with history charts ("My page" via `!link`), Sun vs Moon and Matchups, with CSV downloads. Officers also get Officer checks (activity and season checks, lowest deads and merits, people who never answer); the boss role gets the Login log with "Log out everyone". Login is with Discord, and access depends on Discord roles in the NVR server: the Officers role (or the boss role) while testing, every NVR member once `WEB_ACCESS=members` is set. The website only reads the bot's database; its only writes are its own logins (`web_sessions`) and the login log (`web_login_log`), tables the bot creates on startup. The bot also copies its activity checks (SQLite) into Postgres every 2 minutes (`activity_events`, `activity_targets`) for the Officer checks page; SQLite stays the source of truth.
 
 It runs as a second Railway service from this repo, next to the bot:
 
@@ -75,6 +75,7 @@ It runs as a second Railway service from this repo, next to the bot:
 | `DISCORD_CLIENT_SECRET` | From step 1 |
 | `DISCORD_BOT_TOKEN` | Reference the bot service's `TOKEN` (only used to read members' roles) |
 | `WEB_ACCESS` | `officers` (default) or `members` |
+| `WEB_TESTER_IDS` | Optional: Discord user IDs (comma-separated) who may log in as members while the site is officers-only |
 | `WEB_BASE_URL` | Optional: only if the address isn't Railway's own domain |
 | `WEB_DATABASE_URL` | Optional: a read-only login made with `web/setup.sql` |
 | `DISCORD_GUILD_ID` | Optional: found automatically |
