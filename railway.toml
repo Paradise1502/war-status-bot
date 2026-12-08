@@ -1,0 +1,4 @@
+# Railway settings for both services in this repo (bot and website).
+# start.py starts the website on the service named nvr-web, the bot elsewhere.
+[deploy]
+startCommand = "python start.py"

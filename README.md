@@ -65,7 +65,7 @@ A private website with the bot's data: Overview, every leaderboard, troop merits
 It runs as a second Railway service from this repo, next to the bot:
 
 1. **Discord Developer Portal** > the bot's application > OAuth2: add the redirect `https://<website address>/auth/callback`, and copy the Client ID and Client Secret.
-2. **Railway** > the bot's project > New > GitHub Repo > this repo. In the new service: Settings > Config-as-code > Railway Config File `/web/railway.toml`, then Settings > Networking > Generate Domain (free `*.up.railway.app` address).
+2. **Railway** > the bot's project > New > GitHub Repo > this repo. Name the new service `nvr-web` (that name makes `start.py` start the website instead of the bot; or set `WEB_SERVICE=1`), then Settings > Networking > Generate Domain (free `*.up.railway.app` address).
 3. Set the website service's variables:
 
 | Name | Value |
