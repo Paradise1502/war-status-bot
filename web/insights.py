@@ -1,0 +1,345 @@
+"""
+web/insights.py: player pages, Sun vs Moon, matchups, officer checks and the
+admin page. Same rules as the bot's !progress, !groupstats, !matchups and
+!deadcheck, built on web/data.py.
+"""
+
+import db
+import lb
+from season_config import (
+    DEAD_REQUIREMENTS, ID_COLUMN_MERITS, TEAM_ROSTER, merits_dataset,
+)
+from web import boards, data
+
+MIN_POWER = data.MIN_POWER
+_digits = data._digits
+
+
+def team_of(lord_id):
+    return TEAM_ROSTER.get(str(lord_id).strip())
+
+
+def dead_requirement(highest_power):
+    for threshold, req in DEAD_REQUIREMENTS:
+        if highest_power >= threshold:
+            return req
+    return DEAD_REQUIREMENTS[-1][1] if DEAD_REQUIREMENTS else None
+
+
+# ---------------------------------------------------------------------------
+# Player page
+# ---------------------------------------------------------------------------
+
+SCAN_HISTORY = [
+    # key, label, column
+    ("power", "Highest power", "highest_power"),
+    ("mana", "Mana gathered", "mana"),
+    ("kills", "Kills", "units_killed"),
+    ("deads", "Deads", "units_dead"),
+    ("healed", "Units healed", "units_healed"),
+]
+
+
+async def player(season, lord_id):
+    """Everything about one player this season: identity, history and board ranks."""
+    async def load():
+        lord = str(lord_id).strip()
+        out = {"id": lord, "found": False, "team": team_of(lord), "scan_history": [],
+               "merits_history": [], "ranks": [], "name": None, "alliance": "", "server": ""}
+
+        async with db.pool().acquire() as conn:
+            rows = await conn.fetch(
+                "SELECT scan_date, data FROM scans WHERE season = $1 AND lord_id = $2 "
+                "ORDER BY scan_date", season, lord)
+        if rows:
+            last = rows[-1]["data"]
+            out.update(found=True, name=last.get("name") or "?",
+                       alliance=last.get("alliance_tag", ""), server=_digits(last.get("home_server", "")),
+                       power=lb.to_int(last.get("power")), highest_power=lb.to_int(last.get("highest_power")))
+            for r in rows:
+                d = r["data"]
+                out["scan_history"].append(
+                    {"date": r["scan_date"], **{k: lb.to_int(d.get(c)) for k, _, c in SCAN_HISTORY}})
+
+        server = out["server"] or data.season_cfg(season)["home"]
+        async with db.pool().acquire() as conn:
+            mrows = await conn.fetch(
+                "SELECT scan_date, data FROM scans WHERE season = $1 AND lord_id = $2 "
+                "ORDER BY scan_date", merits_dataset(server, season), lord)
+        for r in mrows:
+            d = {k.strip(): v for k, v in r["data"].items()}
+            get = lambda c: lb.to_int(d.get(c))
+            out["merits_history"].append({
+                "date": r["scan_date"], "merits": get("Total Merits"), "enemy": get("Enemy Merits"),
+                "heal_mana": data.healing_mana(get("T5 Healed"), get("T4 Healed")),
+            })
+            if not out["found"]:
+                out.update(found=True, name=d.get("Character Name") or "?", server=server,
+                           highest_power=get("Historical Highest Power"))
+
+        if not out["found"]:
+            return out
+
+        # Rank on every board, season to date, within the player's server
+        for b in boards.BOARDS:
+            res = await boards.run(b, season, "season", server, top=True, min_power=0)
+            if "entries" not in res:
+                continue
+            pos = next((i for i, e in enumerate(res["entries"], 1) if e["lord_id"] == lord), None)
+            if pos:
+                out["ranks"].append({"board": b, "rank": pos, "of": res["total"],
+                                     "value": res["entries"][pos - 1]["value"]})
+
+        out["dead_req"] = dead_requirement(out.get("highest_power", 0)) if DEAD_REQUIREMENTS else None
+        if out["dead_req"] and len(out["scan_history"]) >= 2:
+            out["season_deads"] = max(0, out["scan_history"][-1]["deads"] - out["scan_history"][0]["deads"])
+        return out
+    return await data.cached(("player", season, str(lord_id)), load)
+
+
+# ---------------------------------------------------------------------------
+# Sun vs Moon
+# ---------------------------------------------------------------------------
+
+TEAMS = ("Sun", "Moon")
+
+
+async def teams(season, window):
+    async def load():
+        win = await data.scan_window(season, window)
+        out = {"error": win.get("error"), "label": win.get("label"), "teams": {}, "missing": []}
+        stats = {t: {"players": [], "power": 0, "kills": 0, "deads": 0, "healed": 0, "mana": 0,
+                     "merits": 0, "enemy": 0, "heal_mana": 0} for t in TEAMS}
+
+        # Merits for the window from NVR's export (like !groupstats)
+        home = data.season_cfg(season)["home"]
+        mdata, mlabel = await data.merits_window(home, season, window)
+        mrows = {}
+        if mdata:
+            mh, rows = lb.as_dicts(mdata)
+            c_id = lb.find_col(mh, ID_COLUMN_MERITS)
+            mrows = {str(r.get(c_id, "")).strip(): r for r in rows}
+        out["merits_label"] = mlabel if mdata else None
+
+        def mget(lid, col):
+            r = mrows.get(lid)
+            if not r:
+                return 0
+            c = lb.find_col(list(r.keys()), col)
+            return lb.to_int(r.get(c, 0)) if c else 0
+
+        seen = set()
+        if "error" not in win:
+            h, latest = lb.as_dicts(win["latest"])
+            _, prev = lb.as_dicts(win["prev"])
+            col = lambda *n: lb.find_col(h, *n)
+            c_id = col("lord_id")
+            prev_map = {r.get(c_id, ""): r for r in prev}
+            cols = {"kills": col("units_killed"), "deads": col("units_dead"),
+                    "healed": col("units_healed"), "mana": col("mana")}
+            for r in latest:
+                lid = r.get(c_id, "")
+                team = TEAM_ROSTER.get(lid)
+                if not team or lid not in prev_map:
+                    continue
+                seen.add(lid)
+                p = prev_map[lid]
+                g = {k: max(0, lb.to_int(r.get(c, 0)) - lb.to_int(p.get(c, 0))) if c else 0
+                     for k, c in cols.items()}
+                entry = {"lord_id": lid, "name": r.get(col("name"), "?"),
+                         "alliance": r.get(col("alliance_tag"), ""),
+                         "power": lb.to_int(r.get(col("highest_power"), 0)), **g,
+                         "merits": mget(lid, "Total Merits"), "enemy": mget(lid, "Enemy Merits"),
+                         "heal_mana": data.healing_mana(mget(lid, "T5 Healed"), mget(lid, "T4 Healed"))}
+                s = stats[team]
+                s["players"].append(entry)
+                for k in ("power", "kills", "deads", "healed", "mana", "merits", "enemy", "heal_mana"):
+                    s[k] += entry[k]
+
+        for t in TEAMS:
+            s = stats[t]
+            s["count"] = len(s["players"])
+            s["roster"] = sum(1 for v in TEAM_ROSTER.values() if v == t)
+            s["efficiency"] = (s["merits"] / s["power"] * 100) if s["power"] else 0
+            s["top_merits"] = sorted(s["players"], key=lambda e: e["merits"], reverse=True)[:10]
+            s["top_mana"] = sorted(s["players"], key=lambda e: e["mana"], reverse=True)[:10]
+            s["players"].sort(key=lambda e: e["power"], reverse=True)
+        out["teams"] = stats
+        if "error" not in win:
+            out["missing"] = sorted(lid for lid in TEAM_ROSTER if lid not in seen)
+        return out
+    return await data.cached(("teams", season, window), load)
+
+
+# ---------------------------------------------------------------------------
+# Matchups (like !matchups)
+# ---------------------------------------------------------------------------
+
+SIDE_STATS = ["power", "kills", "deads", "healed", "mana", "merits", "enemy", "heal_mana"]
+
+
+async def matchups(season, window):
+    async def load():
+        cfg = data.season_cfg(season)
+        win = await data.scan_window(season, window)
+        out = {"error": win.get("error"), "label": win.get("label"), "zones": []}
+
+        per_server = {}
+        if "error" not in win:
+            h, latest = lb.as_dicts(win["latest"])
+            _, prev = lb.as_dicts(win["prev"])
+            col = lambda *n: lb.find_col(h, *n)
+            c_id, c_srv, c_hp = col("lord_id"), col("home_server"), col("highest_power")
+            prev_map = {r.get(c_id, ""): r for r in prev}
+            cols = {"kills": col("units_killed"), "deads": col("units_dead"),
+                    "healed": col("units_healed"), "mana": col("mana")}
+            for r in latest:
+                srv = _digits(r.get(c_srv, ""))
+                hp = lb.to_int(r.get(c_hp, 0))
+                base = prev_map.get(r.get(c_id, ""))
+                if hp < MIN_POWER or base is None:
+                    continue
+                s = per_server.setdefault(srv, {k: 0 for k in SIDE_STATS} | {"players": 0})
+                s["players"] += 1
+                s["power"] += hp
+                for k, c in cols.items():
+                    if c:
+                        s[k] += max(0, lb.to_int(r.get(c, 0)) - lb.to_int(base.get(c, 0)))
+
+        merits_label = None
+        for srv in data.season_servers(season):
+            mdata, mlabel = await data.merits_window(srv, season, window)
+            s = per_server.setdefault(srv, {k: 0 for k in SIDE_STATS} | {"players": 0})
+            s["has_export"] = bool(mdata)
+            if not mdata:
+                continue
+            merits_label = merits_label or mlabel
+            mh, rows = lb.as_dicts(mdata)
+            col = lambda *n: lb.find_col(mh, *n)
+            c_hp = col("Historical Highest Power")
+            for r in rows:
+                if lb.to_int(r.get(c_hp, 0)) < MIN_POWER:
+                    continue
+                get = lambda c: lb.to_int(r.get(col(c), 0))
+                s["merits"] += get("Total Merits")
+                s["enemy"] += get("Enemy Merits")
+                s["heal_mana"] += data.healing_mana(get("T5 Healed"), get("T4 Healed"))
+        out["merits_label"] = merits_label
+
+        def side(servers):
+            total = {k: 0 for k in SIDE_STATS} | {"players": 0}
+            for srv in servers:
+                for k in total:
+                    total[k] += per_server.get(srv, {}).get(k, 0)
+            return {"servers": [{"id": s, **per_server.get(s, {})} for s in servers], **total}
+
+        names = ["Zone 2", "Zone 3", "Final zone"] if len(cfg["matchups"]) == 3 else []
+        for i, (ours, theirs) in enumerate(cfg["matchups"]):
+            out["zones"].append({"name": names[i] if i < len(names) else f"Matchup {i + 1}",
+                                 "ours": side(ours), "theirs": side(theirs)})
+        return out
+    return await data.cached(("matchups", season, window), load)
+
+
+# ---------------------------------------------------------------------------
+# Officer checks
+# ---------------------------------------------------------------------------
+
+STATUS_LABELS = {
+    "yes": "Attending", "no": "Not attending", "maybe": "Maybe",
+    "stay": "Staying", "leave": "Leaving or quitting", "unsure": "Don't know yet",
+    "pending": "No response yet", "dm_failed": "DMs closed",
+}
+
+
+async def activity_checks():
+    async with db.pool().acquire() as conn:
+        try:
+            events = await conn.fetch(
+                "SELECT e.*, "
+                " (SELECT count(*) FROM activity_targets t WHERE t.event_id = e.event_id) AS sent,"
+                " (SELECT count(*) FROM activity_targets t WHERE t.event_id = e.event_id"
+                "   AND t.status NOT IN ('pending','dm_failed')) AS answered "
+                "FROM activity_events e ORDER BY e.event_id DESC LIMIT 50")
+        except Exception:
+            return None
+    return [dict(e) for e in events]
+
+
+async def activity_check(event_id):
+    async with db.pool().acquire() as conn:
+        event = await conn.fetchrow("SELECT * FROM activity_events WHERE event_id = $1", event_id)
+        if not event:
+            return None
+        targets = await conn.fetch(
+            "SELECT * FROM activity_targets WHERE event_id = $1 ORDER BY user_name", event_id)
+    groups = {}
+    for t in targets:
+        groups.setdefault(t["status"] or "pending", []).append(dict(t))
+    order = (["stay", "leave", "unsure"] if event["kind"] == "season" else ["yes", "no", "maybe"]) \
+        + ["pending", "dm_failed"]
+    return {"event": dict(event), "groups": [(s, STATUS_LABELS.get(s, s), groups.get(s, []))
+                                             for s in order if s in groups or s in order[:3]]}
+
+
+async def never_responds(min_sent=3):
+    """Like !neverresponds: people who got several checks and never answered one."""
+    async with db.pool().acquire() as conn:
+        try:
+            rows = await conn.fetch(
+                """SELECT t.user_id, max(t.user_name) AS user_name, count(*) AS sent,
+                          sum(CASE WHEN t.status NOT IN ('pending','dm_failed') THEN 1 ELSE 0 END) AS answered,
+                          sum(CASE WHEN t.status = 'dm_failed' THEN 1 ELSE 0 END) AS dm_failed,
+                          max(t.responded_at) AS last_response
+                   FROM activity_targets t GROUP BY t.user_id
+                   HAVING count(*) >= $1 AND sum(CASE WHEN t.status NOT IN ('pending','dm_failed')
+                                                  THEN 1 ELSE 0 END) = 0
+                   ORDER BY count(*) DESC, max(t.user_name)""", min_sent)
+        except Exception:
+            return []
+    return [dict(r) for r in rows]
+
+
+async def behind(season):
+    """Who is behind this season in NVR (50M+): dead requirement if set, else lowest deads and merits."""
+    async def load():
+        home = data.season_cfg(season)["home"]
+        out = {"requirement": bool(DEAD_REQUIREMENTS), "deads": [], "merits": [], "error": None}
+        win = await data.scan_window(season, "season")
+        if "error" in win:
+            out["error"] = win["error"]
+        else:
+            gains = lb.materialize_gains(win["latest"], win["prev"], id_col="lord_id")
+            entries, _ = lb.rank_table(gains, "units_dead", server=home, min_power=MIN_POWER,
+                                       top=False, limit=100_000)
+            if DEAD_REQUIREMENTS:
+                for e in entries:
+                    req = dead_requirement(e["power"])
+                    e["required"] = req
+                    e["pct"] = (e["value"] / req * 100) if req else 0
+                out["deads"] = sorted([e for e in entries if e["pct"] < 100], key=lambda e: e["pct"])
+            else:
+                out["deads"] = entries[:25]
+        b = boards.get("merits")
+        res = await boards.run(b, season, "season", home, top=False, min_power=MIN_POWER)
+        out["merits"] = res.get("entries", [])[:25]
+        out["merits_error"] = res.get("error")
+        return out
+    return await data.cached(("behind", season), load)
+
+
+# ---------------------------------------------------------------------------
+# Admin
+# ---------------------------------------------------------------------------
+
+async def login_log(limit=300):
+    async with db.pool().acquire() as conn:
+        rows = await conn.fetch("SELECT * FROM web_login_log ORDER BY at DESC LIMIT $1", limit)
+        sessions = await conn.fetch(
+            "SELECT user_id, username, level, created_at, checked_at, expires_at FROM web_sessions "
+            "WHERE expires_at > now() ORDER BY checked_at DESC")
+        summary = await conn.fetch(
+            "SELECT user_id, max(username) AS username, count(*) AS logins, max(at) AS last "
+            "FROM web_login_log WHERE result = 'allowed' GROUP BY user_id ORDER BY max(at) DESC")
+    return [dict(r) for r in rows], [dict(s) for s in sessions], [dict(s) for s in summary]
+

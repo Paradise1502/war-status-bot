@@ -20,7 +20,9 @@ import sqlite3
 from datetime import datetime, timezone
 
 import discord
-from discord.ext import commands
+from discord.ext import commands, tasks
+
+import db as pgdb
 
 # ---------------------------------------------------------------------------
 # CONFIG
@@ -338,6 +340,64 @@ class ActivityChecks(commands.Cog):
         # Re-register the button views so clicks still work after a restart
         self.bot.add_view(ActivityView(self))
         self.bot.add_view(SeasonView(self))
+        self._mirror_mark = None
+        self.mirror_loop.start()
+
+    async def cog_unload(self):
+        self.mirror_loop.cancel()
+
+    # -- copy for the NVR Stats website --------------------------------------
+    # SQLite stays the source of truth. Every 2 minutes, if anything changed,
+    # the events and answers are copied to Postgres (activity_events,
+    # activity_targets) so the website's officer page can read them.
+
+    def _mirror_fingerprint(self):
+        e = self.db.conn.execute(
+            "SELECT COUNT(*), COALESCE(MAX(event_id),0), COALESCE(SUM(closed),0) FROM events"
+        ).fetchone()
+        t = self.db.conn.execute(
+            "SELECT COUNT(*), COALESCE(MAX(responded_at),''),"
+            " SUM(CASE WHEN status='pending' THEN 1 ELSE 0 END) FROM targets"
+        ).fetchone()
+        return tuple(e) + tuple(t)
+
+    async def mirror_to_postgres(self, force=False):
+        mark = self._mirror_fingerprint()
+        if not force and mark == self._mirror_mark:
+            return
+        events = self.db.conn.execute(
+            "SELECT event_id, guild_id, role_id, role_name, title, description, created_by,"
+            " created_at, closed, kind FROM events"
+        ).fetchall()
+        targets = self.db.conn.execute(
+            "SELECT event_id, user_id, user_name, status, responded_at FROM targets"
+        ).fetchall()
+        async with pgdb.pool().acquire() as conn:
+            async with conn.transaction():
+                await conn.execute("DELETE FROM activity_targets")
+                await conn.execute("DELETE FROM activity_events")
+                await conn.copy_records_to_table(
+                    "activity_events",
+                    records=[(r["event_id"], r["guild_id"], r["role_id"], r["role_name"],
+                              r["title"], r["description"], r["created_by"], r["created_at"],
+                              bool(r["closed"]), r["kind"] or "activity") for r in events],
+                    columns=["event_id", "guild_id", "role_id", "role_name", "title",
+                             "description", "created_by", "created_at", "closed", "kind"],
+                )
+                await conn.copy_records_to_table(
+                    "activity_targets",
+                    records=[(r["event_id"], r["user_id"], r["user_name"], r["status"],
+                              r["responded_at"]) for r in targets],
+                    columns=["event_id", "user_id", "user_name", "status", "responded_at"],
+                )
+        self._mirror_mark = mark
+
+    @tasks.loop(minutes=2)
+    async def mirror_loop(self):
+        try:
+            await self.mirror_to_postgres()
+        except Exception as e:
+            print(f"⚠️ Activity check copy to Postgres failed: {e}")
 
     def view_for(self, event):
         return SeasonView(self) if event_kind(event) == "season" else ActivityView(self)

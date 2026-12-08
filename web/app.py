@@ -23,7 +23,7 @@ from fastapi.templating import Jinja2Templates
 
 import db
 import lb
-from web import auth, boards, config, data
+from web import auth, boards, charts, config, data, insights
 
 log = logging.getLogger("nvr-web")
 HERE = Path(__file__).parent
@@ -171,10 +171,11 @@ async def auth_callback(request: Request, code: str = "", state: str = "", error
         log.exception("Discord login failed")
         return RedirectResponse("/login?error=discord", status_code=303)
 
-    level = auth.level_from_roles(roles) if roles is not None else None
-    if not level or not auth.level_allowed(level):
-        await auth.log_login(user, level, "refused")
-        response = RedirectResponse(f"/no-access?level={level or 'none'}", status_code=303)
+    level = auth.access_level(user["id"], roles)
+    if not level:
+        role_level = auth.level_from_roles(roles) if roles is not None else None
+        await auth.log_login(user, role_level, "refused")
+        response = RedirectResponse(f"/no-access?level={role_level or 'none'}", status_code=303)
         response.delete_cookie(auth.STATE_COOKIE)
         return response
 
@@ -294,3 +295,116 @@ async def progress_page(request: Request):
                 linked=linked, result=result, scan_rows=data.SCAN_ROWS,
                 merit_rows=data.MERIT_ROWS, max_ids=config.MAX_PROGRESS_IDS, **ctx)
 
+
+
+@app.get("/me")
+async def my_page(request: Request):
+    user = await current_user(request)
+    if not user:
+        return to_login()
+    linked = await auth.linked_lord_id(user["user_id"])
+    if not linked:
+        return RedirectResponse("/progress?nolink=1", status_code=303)
+    return RedirectResponse(f"/player/{linked}", status_code=303)
+
+
+@app.get("/player/{lord_id}", response_class=HTMLResponse)
+async def player_page(request: Request, lord_id: str):
+    user = await current_user(request)
+    if not user:
+        return to_login()
+    ctx = await season_context(request)
+    lord_id = "".join(ch for ch in lord_id if ch.isdigit())[:12]
+    info = await insights.player(ctx["season"], lord_id) if lord_id else {"found": False, "id": lord_id}
+    chart_list = []
+    if info.get("found"):
+        hist = info["scan_history"]
+        for key, label, _ in insights.SCAN_HISTORY:
+            chart_list.append((label, charts.line_chart([(r["date"], r[key]) for r in hist], label=label)))
+        mh = info["merits_history"]
+        chart_list.append(("Merits (export)", charts.line_chart(
+            [(r["date"], r["merits"]) for r in mh], label="Merits", color="#e0702e")))
+        chart_list.append(("Mana used (healing)", charts.line_chart(
+            [(r["date"], r["heal_mana"]) for r in mh], label="Mana used", color="#e0702e")))
+    linked = await auth.linked_lord_id(user["user_id"])
+    return page(request, "player.html", user, "me" if linked == lord_id else "player",
+                info=info, charts=chart_list, **ctx)
+
+
+@app.get("/teams", response_class=HTMLResponse)
+async def teams_page(request: Request):
+    user = await current_user(request)
+    if not user:
+        return to_login()
+    ctx = await season_context(request)
+    info = await insights.teams(ctx["season"], ctx["window"])
+    if request.query_params.get("format") == "csv":
+        rows = [[t, p["lord_id"], p["name"], p["alliance"], p["power"], p["merits"], p["enemy"],
+                 p["kills"], p["deads"], p["healed"], p["mana"], p["heal_mana"]]
+                for t in insights.TEAMS for p in info["teams"][t]["players"]]
+        return csv_response(f"nvr_sun_moon_{ctx['season']}.csv",
+                            ["team", "lord_id", "name", "alliance", "highest_power", "merits", "enemy_merits",
+                             "kills", "deads", "units_healed", "mana_gathered", "mana_used"], rows)
+    return page(request, "teams.html", user, "teams", info=info, **ctx)
+
+
+@app.get("/matchups", response_class=HTMLResponse)
+async def matchups_page(request: Request):
+    user = await current_user(request)
+    if not user:
+        return to_login()
+    ctx = await season_context(request)
+    info = await insights.matchups(ctx["season"], ctx["window"])
+    return page(request, "matchups.html", user, "matchups", info=info, **ctx)
+
+
+def forbidden(request, user):
+    return page(request, "forbidden.html", user, "", season=data.pick_season(None))
+
+
+@app.get("/officer", response_class=HTMLResponse)
+async def officer_page(request: Request):
+    user = await current_user(request)
+    if not user:
+        return to_login()
+    if not auth.is_officer(user):
+        return forbidden(request, user)
+    ctx = await season_context(request)
+    checks = await insights.activity_checks()
+    selected = None
+    try:
+        event_id = int(request.query_params.get("check", "0"))
+    except ValueError:
+        event_id = 0
+    if checks and not event_id:
+        event_id = checks[0]["event_id"]
+    if event_id:
+        selected = await insights.activity_check(event_id)
+    return page(request, "officer.html", user, "officer", checks=checks, selected=selected,
+                silent=await insights.never_responds(),
+                behind=await insights.behind(ctx["season"]), **ctx)
+
+
+@app.get("/admin", response_class=HTMLResponse)
+async def admin_page(request: Request):
+    user = await current_user(request)
+    if not user:
+        return to_login()
+    if not auth.is_admin(user):
+        return forbidden(request, user)
+    log_rows, sessions, people = await insights.login_log()
+    return page(request, "admin.html", user, "admin", log_rows=log_rows, sessions=sessions,
+                people=people, done=request.query_params.get("done"),
+                season=data.pick_season(None))
+
+
+@app.post("/admin/logout-all")
+async def admin_logout_all(request: Request):
+    user = await current_user(request)
+    if not user:
+        return to_login()
+    if not auth.is_admin(user):
+        return RedirectResponse("/", status_code=303)
+    await auth.end_all_sessions()
+    # Ends the admin's own session too: they log in again with Discord
+    return to_login()

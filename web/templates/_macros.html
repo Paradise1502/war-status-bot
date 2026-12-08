@@ -37,7 +37,7 @@
 
 {% macro player_cell(e, season) %}
 <td class="player">
-  {% if e.alliance %}<span class="tag">{{ e.alliance }}</span>{% endif %}<a href="/progress?season={{ season }}&ids={{ e.lord_id }}">{{ e.name }}</a>
+  {% if e.alliance %}<span class="tag">{{ e.alliance }}</span>{% endif %}<a href="/player/{{ e.lord_id }}?season={{ season }}">{{ e.name }}</a>
   <small>{{ e.lord_id }}{% if e.server %} · {{ e.server|server }}{% endif %}</small>
 </td>
 {% endmacro %}

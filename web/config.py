@@ -39,6 +39,10 @@ ROLE_ADMIN = int(_env("WEB_ROLE_ADMIN", "1528211607556198482"))
 # Who may log in: "officers" (officers + admin) or "members" (every NVR member).
 ACCESS = (_env("WEB_ACCESS", "officers") or "officers").lower()
 
+# Members who may test before the site opens to everyone: Discord user IDs,
+# separated by commas or spaces. They get member access (no officer pages).
+TESTER_IDS = {int(x) for x in (_env("WEB_TESTER_IDS", "") or "").replace(",", " ").split() if x.isdigit()}
+
 SESSION_DAYS = 7               # a login lasts this long
 ROLE_RECHECK_SECONDS = 300     # roles are checked again this often
 ROLE_CHECK_GRACE_SECONDS = 3600  # if Discord can't be reached, keep a session this long

@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% from "_macros.html" import season_window, window_script, rank_cell, player_cell %}
+{% block title %}Sun vs Moon{% endblock %}
+{% block content %}
+<div class="head">
+  <div><h1>Sun vs Moon</h1>
+    <p>{% if info.label %}{{ info.label }} · {% endif %}team members in both scans · merits from NVR's export{% if info.merits_label %} ({{ info.merits_label }}){% endif %}</p></div>
+  {% if not info.error %}<a class="btn ghost" href="{{ request.url.include_query_params(format='csv') }}">Download CSV</a>{% endif %}
+</div>
+<form class="filters" method="get">
+  {{ season_window(seasons, season, window_choices, window_choice, date_from, date_to) }}
+  <button class="btn" type="submit">Show</button>
+</form>
+{% if info.error %}<div class="notice">{{ info.error }}</div>{% else %}
+{% set sun = info.teams.Sun %}{% set moon = info.teams.Moon %}
+<div class="card" style="margin-bottom:16px">
+  <table class="versus">
+    <thead><tr><th class="num" style="width:22%">Sun</th><th style="text-align:center">Stat</th><th style="width:22%">Moon</th></tr></thead>
+    <tbody>
+    {% for key, label in [('count','Players'),('power','Highest power'),('merits','Merits'),('enemy','Enemy merits'),('kills','Kills'),('deads','Deads'),('healed','Units healed'),('mana','Mana gathered'),('heal_mana','Mana used (healing)')] %}
+      {% set a = sun[key] %}{% set b = moon[key] %}
+      <tr>
+        <td class="num {% if a > b %}lead{% endif %}">{{ a|full if key == 'count' else a|fmt }}</td>
+        <td><div class="vs"><div class="vs-l" style="width:{{ (50 * a / ([a, b, 1]|max))|round(1) }}%"></div><span>{{ label }}</span><div class="vs-r" style="width:{{ (50 * b / ([a, b, 1]|max))|round(1) }}%"></div></div></td>
+        <td class="{% if b > a %}lead them-text{% endif %}">{{ b|full if key == 'count' else b|fmt }}</td>
+      </tr>
+    {% endfor %}
+    <tr><td class="num">{{ '%.2f'|format(sun.efficiency) }}%</td><td style="text-align:center" class="muted">Merits per power</td><td>{{ '%.2f'|format(moon.efficiency) }}%</td></tr>
+    </tbody>
+  </table>
+</div>
+<div class="grid two">
+  {% for t in ['Sun', 'Moon'] %}{% set s = info.teams[t] %}
+  <section class="card">
+    <div class="card-head"><h2><span class="team-{{ t|lower }}">{{ t }}</span>: top merits</h2><span class="faint">{{ s.count }} of {{ s.roster }} on the roster</span></div>
+    <table class="compact"><tbody>
+      {% for e in s.top_merits %}<tr>{{ rank_cell(loop.index) }}{{ player_cell(e, season) }}<td class="num">{{ e.merits|fmt }}</td><td class="num muted">{{ e.mana|fmt }} mana</td></tr>{% endfor %}
+    </tbody></table>
+  </section>
+  {% endfor %}
+</div>
+{% if info.missing %}
+<p class="fineprint">On the roster but not in both scans for this window ({{ info.missing|length }}): {{ info.missing|join(', ') }}</p>
+{% endif %}
+{% endif %}
+{{ window_script() }}
+{% endblock %}

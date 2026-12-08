@@ -797,6 +797,27 @@ CREATE TABLE IF NOT EXISTS web_sessions (
     expires_at TIMESTAMPTZ NOT NULL,
     checked_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+-- Copy of the activity checks (SQLite) for the website, refreshed by the bot.
+CREATE TABLE IF NOT EXISTS activity_events (
+    event_id    BIGINT PRIMARY KEY,
+    guild_id    BIGINT,
+    role_id     BIGINT,
+    role_name   TEXT,
+    title       TEXT,
+    description TEXT,
+    created_by  BIGINT,
+    created_at  TEXT,
+    closed      BOOLEAN NOT NULL DEFAULT FALSE,
+    kind        TEXT NOT NULL DEFAULT 'activity'
+);
+CREATE TABLE IF NOT EXISTS activity_targets (
+    event_id     BIGINT NOT NULL,
+    user_id      BIGINT NOT NULL,
+    user_name    TEXT,
+    status       TEXT,
+    responded_at TEXT,
+    PRIMARY KEY (event_id, user_id)
+);
 CREATE TABLE IF NOT EXISTS web_login_log (
     id       BIGSERIAL PRIMARY KEY,
     user_id  BIGINT NOT NULL,

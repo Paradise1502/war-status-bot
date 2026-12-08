@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% from "_macros.html" import season_window, window_script %}
+{% block title %}Matchups{% endblock %}
+{% block content %}
+<div class="head">
+  <div><h1>Matchups</h1>
+    <p>{% if info.label %}{{ info.label }} · {% endif %}players with 50M+ highest power{% if info.merits_label %} · merits {{ info.merits_label }}{% endif %} · same as <code>!matchups</code></p></div>
+</div>
+<form class="filters" method="get">
+  {{ season_window(seasons, season, window_choices, window_choice, date_from, date_to) }}
+  <button class="btn" type="submit">Show</button>
+</form>
+{% if info.error %}<div class="notice">{{ info.error }}</div>{% endif %}
+{% for z in info.zones %}
+<section class="card" style="margin-bottom:16px">
+  <div class="card-head">
+    <h2>{{ z.name }}: {{ z.ours.servers|map(attribute='id')|map('server')|join(' + ') }} <span class="muted">vs</span> {{ z.theirs.servers|map(attribute='id')|map('server')|join(' + ') }}</h2>
+  </div>
+  <table class="versus">
+    <thead><tr><th class="num" style="width:22%">Us</th><th style="text-align:center">Stat</th><th style="width:22%">Them</th></tr></thead>
+    <tbody>
+    {% for key, label in [('players','Players'),('power','Highest power'),('merits','Merits'),('enemy','Enemy merits'),('kills','Kills'),('deads','Deads'),('healed','Units healed'),('mana','Mana gathered'),('heal_mana','Mana used (healing)')] %}
+      {% set a = z.ours[key] %}{% set b = z.theirs[key] %}
+      <tr>
+        <td class="num {% if a > b %}lead{% endif %}">{{ a|full if key == 'players' else a|fmt }}</td>
+        <td><div class="vs"><div class="vs-l" style="width:{{ (50 * a / ([a, b, 1]|max))|round(1) }}%"></div><span>{{ label }}</span><div class="vs-r them" style="width:{{ (50 * b / ([a, b, 1]|max))|round(1) }}%"></div></div></td>
+        <td class="{% if b > a %}lead them-text{% endif %}">{{ b|full if key == 'players' else b|fmt }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <details style="margin-top:10px">
+    <summary class="muted">Per server</summary>
+    <table class="compact" style="margin-top:8px">
+      <thead><tr><th>Server</th><th class="num">Players</th><th class="num">Power</th><th class="num">Merits</th><th class="num">Kills</th><th class="num">Deads</th><th class="num">Healed</th><th class="num">Mana</th><th class="num">Mana used</th></tr></thead>
+      <tbody>
+      {% for side, rows in [('Us', z.ours.servers), ('Them', z.theirs.servers)] %}{% for s in rows %}
+        <tr><td>{{ s.id|server }} <span class="faint">{{ side }}</span>{% if s.has_export is defined and not s.has_export %} <span class="faint">(no export)</span>{% endif %}</td>
+          <td class="num">{{ s.players|default(0) }}</td><td class="num">{{ s.power|default(0)|fmt }}</td><td class="num">{{ s.merits|default(0)|fmt }}</td>
+          <td class="num">{{ s.kills|default(0)|fmt }}</td><td class="num">{{ s.deads|default(0)|fmt }}</td><td class="num">{{ s.healed|default(0)|fmt }}</td>
+          <td class="num">{{ s.mana|default(0)|fmt }}</td><td class="num">{{ s.heal_mana|default(0)|fmt }}</td></tr>
+      {% endfor %}{% endfor %}
+      </tbody>
+    </table>
+  </details>
+</section>
+{% else %}<div class="notice">No matchups set for this season.</div>{% endfor %}
+{{ window_script() }}
+{% endblock %}

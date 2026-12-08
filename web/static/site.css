@@ -153,3 +153,24 @@ td.rank.r3 { color: #d49a6a; font-weight: 700; }
 .discord-btn { background: #5865f2; color: #fff; padding: 12px 18px; font-size: 15px; }
 .discord-btn:hover { color: #fff; filter: brightness(1.08); }
 .fineprint { font-size: 12px; color: var(--faint); }
+
+/* Charts */
+.chart { width: 100%; height: auto; display: block; }
+.chart text { fill: var(--muted); font-size: 11px; font-family: Inter, sans-serif; }
+
+/* Versus tables (Sun vs Moon, matchups) */
+.versus td { padding: 8px 10px; }
+.versus td.lead { color: var(--gold-hi); font-weight: 700; }
+.versus td.lead.them-text { color: #8fbbe6; }
+.vs { position: relative; display: flex; align-items: flex-start; justify-content: center; height: 30px; }
+.vs span { position: relative; z-index: 1; color: var(--muted); font-size: 12px; }
+.vs-l, .vs-r { position: absolute; top: 20px; height: 6px; border-radius: 3px; max-width: 50%; }
+.vs-l { right: 50%; background: linear-gradient(270deg, var(--gold), var(--ember)); transform-origin: right; }
+.vs-r { left: 50%; background: linear-gradient(90deg, #6fa3d8, #8fbbe6); }
+.team-sun { color: var(--gold-hi); }
+.team-moon { color: #8fbbe6; }
+details summary { cursor: pointer; }
+
+/* Name lists (officer checks) */
+.names { list-style: none; margin: 0; padding: 0; max-height: 420px; overflow-y: auto; }
+.names li { padding: 3px 0; border-bottom: 1px solid #221e17; font-size: 13px; }

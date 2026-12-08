@@ -24,11 +24,16 @@
       <a href="/leaderboards?season={{ season }}" {% if active == 'leaderboards' %}aria-current="page"{% endif %}>Leaderboards</a>
       <a href="/leaderboards?season={{ season }}&board=infantry" {% if active == 'troops' %}aria-current="page"{% endif %}>Troop merits</a>
       <a href="/progress?season={{ season }}" {% if active == 'progress' %}aria-current="page"{% endif %}>Progress</a>
-      <div class="nav-label">Coming next</div>
-      <span>Player pages <span class="soon">Soon</span></span>
-      <span>Sun vs Moon <span class="soon">Soon</span></span>
-      <span>Matchups <span class="soon">Soon</span></span>
-      {% if is_officer %}<span>Officer checks <span class="soon">Soon</span></span>{% endif %}
+      <a href="/me?season={{ season }}" {% if active == 'me' %}aria-current="page"{% endif %}>My page</a>
+      <a href="/teams?season={{ season }}" {% if active == 'teams' %}aria-current="page"{% endif %}>Sun vs Moon</a>
+      <a href="/matchups?season={{ season }}" {% if active == 'matchups' %}aria-current="page"{% endif %}>Matchups</a>
+      {% if is_officer %}
+      <div class="nav-label">Officers</div>
+      <a href="/officer?season={{ season }}" {% if active == 'officer' %}aria-current="page"{% endif %}>Officer checks</a>
+      {% endif %}
+      {% if is_admin %}
+      <a href="/admin" {% if active == 'admin' %}aria-current="page"{% endif %}>Login log</a>
+      {% endif %}
     </nav>
     <div class="who">
       {% if avatar %}<img src="{{ avatar }}" alt="" width="32" height="32">{% else %}<div class="initial">{{ (user.username or '?')[:1] }}</div>{% endif %}

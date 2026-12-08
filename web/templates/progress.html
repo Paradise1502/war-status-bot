@@ -20,6 +20,7 @@
   <button class="btn" type="submit">Show progress</button>
 </form>
 
+{% if request.query_params.get("nolink") %}<div class="notice">Your Discord account isn't linked to a lord ID yet. Type <code>!link &lt;your lord ID&gt;</code> in Discord, then "My page" opens your own stats.</div>{% endif %}
 {% if not ids %}
 <div class="notice">Enter one or more lord IDs above, separated by spaces or commas.</div>
 {% elif result %}
@@ -32,7 +33,7 @@
           <th>Stat</th>
           {% for p in players %}
           <th class="player-col">
-            {% if p.found %}<span style="color:var(--text);text-transform:none;letter-spacing:0;font-size:13px">{% if p.alliance %}<span class="tag">{{ p.alliance }}</span>{% endif %}{{ p.name }}</span><br>{% endif %}
+            {% if p.found %}<a href="/player/{{ p.id }}?season={{ season }}" style="text-transform:none;letter-spacing:0;font-size:13px">{% if p.alliance %}<span class="tag">{{ p.alliance }}</span>{% endif %}{{ p.name }}</a><br>{% endif %}
             {{ p.id }}{% if p.server %} · {{ p.server|server }}{% endif %}
           </th>
           {% endfor %}
