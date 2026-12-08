@@ -721,6 +721,30 @@ async def shell_reset(ctx):
     schedule_rename(ctx.guild)
     await ctx.send("✅ Shell builds cleared – ready for today's builds.")
 
+
+def scan_ingest_embed(season, target, date_source, result, filename):
+    """The "✅ Scan ingested" summary, shared by !ingest and the webhook auto-ingest."""
+    embed = discord.Embed(
+        title="✅ Scan ingested",
+        description=f"**{season.upper()}** — `{target}`\n*Date {date_source}.*",
+        color=discord.Color.green(),
+    )
+    embed.add_field(name="Rows", value=f"{result['rows']:,}", inline=True)
+    embed.add_field(name="Columns", value=str(result["columns"]), inline=True)
+    embed.add_field(name="File", value=f"`{filename}`", inline=True)
+
+    notes = []
+    if result["replaced"] is not None:
+        notes.append(f"↻ Replaced an existing scan for this date ({result['replaced']:,} rows).")
+    if result["duplicate_ids"]:
+        notes.append(f"⚠️ {result['duplicate_ids']} duplicate lord_id(s) — kept the last occurrence.")
+    if result["skipped_no_id"]:
+        notes.append(f"⚠️ Skipped {result['skipped_no_id']} row(s) with no lord_id.")
+    if notes:
+        embed.add_field(name="Notes", value="\n".join(notes), inline=False)
+    return embed
+
+
 @bot.command(name="ingest")
 @scan_admin()
 async def ingest_scan_cmd(ctx, season: str = DEFAULT_SEASON, scan_date: str = None):
@@ -779,25 +803,7 @@ async def ingest_scan_cmd(ctx, season: str = DEFAULT_SEASON, scan_date: str = No
             await ctx.send(f"❌ **Ingest failed:** {e}")
             return
  
-        embed = discord.Embed(
-            title="✅ Scan ingested",
-            description=f"**{season.upper()}** — `{target}`\n*Date {date_source}.*",
-            color=discord.Color.green(),
-        )
-        embed.add_field(name="Rows", value=f"{result['rows']:,}", inline=True)
-        embed.add_field(name="Columns", value=str(result["columns"]), inline=True)
-        embed.add_field(name="File", value=f"`{attachment.filename}`", inline=True)
- 
-        notes = []
-        if result["replaced"] is not None:
-            notes.append(f"↻ Replaced an existing scan for this date ({result['replaced']:,} rows).")
-        if result["duplicate_ids"]:
-            notes.append(f"⚠️ {result['duplicate_ids']} duplicate lord_id(s) — kept the last occurrence.")
-        if result["skipped_no_id"]:
-            notes.append(f"⚠️ Skipped {result['skipped_no_id']} row(s) with no lord_id.")
-        if notes:
-            embed.add_field(name="Notes", value="\n".join(notes), inline=False)
- 
+        embed = scan_ingest_embed(season, target, date_source, result, attachment.filename)
         embed.set_footer(text="Cache refreshes within 10 minutes, or run !resync now.")
         await ctx.send(embed=embed)
  
@@ -1578,6 +1584,48 @@ async def _auto_ingest_merits(message):
         )
     except Exception as e:
         await message.channel.send(f"❌ **Auto-ingest failed:** {e}")
+
+
+# A daily scan as the PC's scan script names it: scan_2026-12-12.csv
+SCAN_FILENAME_RE = re.compile(r"^scan_(\d{4}-\d{2}-\d{2})\.csv$", re.I)
+
+
+@bot.listen("on_message")
+async def _auto_ingest_scans(message):
+    """
+    Ingest daily scans posted by a webhook (the scan script on the PC), the
+    same way !ingest does for a scan admin. Only files named
+    scan_<YYYY-MM-DD>.csv are taken; they go into the current season.
+    """
+    if message.webhook_id is None or message.channel.id != AUTO_INGEST_CHANNEL_ID:
+        return
+    scans = [a for a in message.attachments if SCAN_FILENAME_RE.match(a.filename)]
+    for att in scans:
+        try:
+            target = datetime.strptime(
+                SCAN_FILENAME_RE.match(att.filename).group(1), "%Y-%m-%d"
+            ).date()
+            if target > datetime.now(UTC).date() + timedelta(days=1):
+                raise ValueError(f"{target} is in the future.")
+            raw = await att.read()
+            headers, rows = db.parse_scan_csv(raw)
+            result = await db.ingest_scan(
+                season=DEFAULT_SEASON,
+                scan_date=target,
+                headers=headers,
+                rows=rows,
+                source_file=att.filename,
+                ingested_by=f"webhook:{message.author.name}",
+            )
+        except Exception as e:
+            await message.channel.send(f"❌ **Scan auto-ingest failed** (`{att.filename}`): {e}")
+            continue
+        embed = scan_ingest_embed(DEFAULT_SEASON, target, "read from the filename",
+                                  result, att.filename)
+        embed.set_footer(text="Posted by the scan script.")
+        await message.channel.send(embed=embed)
+    if scans:
+        await refresh_season_cache()
 
 
 # -----------------------------------------------------------------------------
