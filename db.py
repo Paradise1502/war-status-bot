@@ -107,6 +107,25 @@ async def init_db():
     return _pool
 
 
+async def init_pool_only(url=None, max_size=5, server_settings=None):
+    """
+    Create the pool without creating tables. For the NVR Stats website, which
+    connects with a read-only login that may not create anything.
+    """
+    global _pool
+    if _pool is not None:
+        return _pool
+    url = url or DATABASE_URL
+    if not url:
+        raise RuntimeError("No database URL is set.")
+    _pool = await asyncpg.create_pool(
+        url, min_size=1, max_size=max_size,
+        init=_init_connection, command_timeout=60,
+        server_settings=server_settings,
+    )
+    return _pool
+
+
 def pool():
     if _pool is None:
         raise RuntimeError("init_db() has not been called yet.")
@@ -765,6 +784,26 @@ CREATE TABLE IF NOT EXISTS discord_links (
     user_id   BIGINT PRIMARY KEY,
     lord_id   TEXT NOT NULL,
     linked_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+-- NVR Stats website (web/): logins and the login log. The bot creates them
+-- because the website's database login may only read.
+CREATE TABLE IF NOT EXISTS web_sessions (
+    token_hash TEXT PRIMARY KEY,
+    user_id    BIGINT NOT NULL,
+    username   TEXT,
+    avatar     TEXT,
+    level      TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    expires_at TIMESTAMPTZ NOT NULL,
+    checked_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS web_login_log (
+    id       BIGSERIAL PRIMARY KEY,
+    user_id  BIGINT NOT NULL,
+    username TEXT,
+    level    TEXT,
+    result   TEXT NOT NULL,
+    at       TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 """
 

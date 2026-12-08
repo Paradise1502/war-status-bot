@@ -1,0 +1,510 @@
+"""
+web/data.py: reads the bot's data for the website.
+
+Uses the bot's own code wherever it can: db.py to read scans and merits
+exports, lb.py for gains and ranking (materialize_gains, rank_table), and
+season_config.py for seasons, servers and mana rates. The window rules
+(season to date, last N days, date ranges) follow main.py's
+resolve_window_dates / get_merits_window exactly, so the website shows the
+same numbers as the bot's commands.
+"""
+
+import time
+from datetime import date, timedelta
+
+import db
+import lb
+from season_config import (
+    ALL_SERVERS, DEFAULT_SEASON, ID_COLUMN_MERITS, MANA_DOLLARS_PER_250M,
+    MANA_PER_T4, MANA_PER_T5, SEASON_CONFIG, merits_dataset,
+)
+from web import config
+
+lb.SERVER_NAMES.update(ALL_SERVERS)
+
+MIN_POWER = 50_000_000          # the bot's MIN_POWER for team totals and ranks
+
+
+def healing_mana(t5, t4):
+    """Mana spent healing, same rates as !toprssheal."""
+    return int(t5 * MANA_PER_T5 + t4 * MANA_PER_T4)
+
+
+def mana_dollars(amount):
+    return round(amount / 250_000_000 * MANA_DOLLARS_PER_250M)
+
+
+# ---------------------------------------------------------------------------
+# Cache: results are kept until new data is ingested or CACHE_SECONDS pass
+# ---------------------------------------------------------------------------
+
+_cache = {}
+_version = (0.0, None)          # (checked at, version string)
+
+
+async def data_version():
+    """Changes whenever a scan or export is ingested or deleted. Checked at most every 20 s."""
+    global _version
+    now = time.monotonic()
+    if now - _version[0] < 20 and _version[1] is not None:
+        return _version[1]
+    async with db.pool().acquire() as conn:
+        row = await conn.fetchrow("SELECT max(ingested_at)::text AS t, count(*) AS n FROM scan_meta")
+    _version = (now, f"{row['t']}|{row['n']}")
+    return _version[1]
+
+
+async def cached(key, fn):
+    version = await data_version()
+    now = time.monotonic()
+    hit = _cache.get(key)
+    if hit and hit[0] == version and now - hit[1] < config.CACHE_SECONDS:
+        return hit[2]
+    value = await fn()
+    _cache[key] = (version, now, value)
+    if len(_cache) > 300:
+        for k in sorted(_cache, key=lambda k: _cache[k][1])[:100]:
+            _cache.pop(k, None)
+    return value
+
+
+# ---------------------------------------------------------------------------
+# Seasons and servers
+# ---------------------------------------------------------------------------
+
+def season_cfg(season):
+    cfg = SEASON_CONFIG.get(season, {})
+    return {
+        "key": season,
+        "label": cfg.get("label", season.upper()),
+        "start": cfg.get("start"),
+        "end": cfg.get("end"),
+        "home": cfg.get("home", "375"),
+        "matchups": cfg.get("matchups", []),
+    }
+
+
+def season_servers(season):
+    """Home server first, then our side, then every other server in the season's matchups."""
+    cfg = season_cfg(season)
+    out = [cfg["home"]]
+    for ours, theirs in cfg["matchups"]:
+        for s in list(ours) + list(theirs):
+            if s not in out:
+                out.append(s)
+    return out
+
+
+def server_label(server):
+    return lb.server_label(server) if server != "all" else "All servers"
+
+
+async def seasons():
+    """Seasons from SEASON_CONFIG, newest first, with how much data each has."""
+    async with db.pool().acquire() as conn:
+        rows = await conn.fetch(
+            "SELECT season, count(*) AS n, min(scan_date) AS first, max(scan_date) AS last "
+            "FROM scan_meta GROUP BY season"
+        )
+    have = {r["season"]: r for r in rows}
+    out = []
+    for key in SEASON_CONFIG:
+        cfg = season_cfg(key)
+        scans = have.get(key)
+        merits = have.get(merits_dataset(cfg["home"], key))
+        cfg.update({
+            "scans": scans["n"] if scans else 0,
+            "first_scan": scans["first"] if scans else None,
+            "last_scan": scans["last"] if scans else None,
+            "last_export": merits["last"] if merits else None,
+        })
+        out.append(cfg)
+    out.sort(key=lambda c: c["start"] or date.min, reverse=True)
+    return out
+
+
+def pick_season(requested):
+    return requested if requested in SEASON_CONFIG else DEFAULT_SEASON
+
+
+# ---------------------------------------------------------------------------
+# Windows (same rules as the bot)
+# ---------------------------------------------------------------------------
+
+WINDOW_CHOICES = [
+    ("season", "Season to date"),
+    ("1d", "Last day"),
+    ("3d", "Last 3 days"),
+    ("7d", "Last 7 days"),
+    ("14d", "Last 14 days"),
+]
+
+
+def clean_window(window):
+    """A window token the bot understands, or 'season'."""
+    window = (window or "").strip().lower()
+    return window if window and lb.parse_window(window) else "season"
+
+
+def window_from_form(window, date_from, date_to):
+    """The page's window dropdown plus optional custom dates -> one token."""
+    if window == "custom" and date_from and date_to:
+        token = f"{date_from}..{date_to}"
+        if lb.parse_window(token):
+            return token
+    if window == "custom" and date_from and lb.parse_window(date_from):
+        return date_from
+    return clean_window(window)
+
+
+async def resolve_window_dates(dataset, window=None):
+    """Port of main.resolve_window_dates: (base_date, end_date, label) or (None, None, reason)."""
+    dates = await db.get_latest_dates(dataset, n=1)
+    if not dates:
+        return None, None, "No data stored yet."
+    newest = dates[0]
+    parsed = lb.parse_window(window) if window else None
+
+    if parsed is None or parsed[0] == "season":
+        oldest = await db.get_oldest_date(dataset)
+        return oldest, newest, "Season to date"
+
+    kind, arg = parsed
+    if kind == "days":
+        target, end_date = newest - timedelta(days=arg), newest
+        label = f"Last {arg} day{'s' if arg != 1 else ''}"
+    elif kind == "since":
+        target, end_date = arg, newest
+        label = f"Since {arg}"
+    elif kind == "on":
+        end_date = await db.nearest_date_on_or_before(dataset, arg)
+        if end_date is None:
+            return None, None, f"No data stored on or before {arg}."
+        target = end_date - timedelta(days=1)
+        label = f"On {end_date}"
+    elif kind == "range":
+        start, end = arg
+        end_date = await db.nearest_date_on_or_before(dataset, end)
+        if end_date is None:
+            return None, None, f"No data stored on or before {end}."
+        target = start
+        label = f"{start} to {end}"
+    else:
+        return None, None, "Unrecognised window."
+
+    base_date = await db.nearest_date_on_or_before(dataset, target)
+    if base_date is None:
+        base_date = await db.get_oldest_date(dataset)
+        label += " (limited by available history)"
+    if base_date is None or base_date == end_date:
+        return None, None, f"Not enough history for that window: only {end_date} is stored."
+    if kind in ("days", "since", "range"):
+        label += f" · {base_date} to {end_date}"
+    return base_date, end_date, label
+
+
+async def exclusions():
+    return await cached(("exclusions",), db.load_exclusions)
+
+
+def strip_excluded(table, excluded, id_col):
+    if not table or not excluded:
+        return table
+    lower = [str(h).strip().lower() for h in table[0]]
+    try:
+        idx = lower.index(id_col.strip().lower())
+    except ValueError:
+        return table
+    return [table[0]] + [r for r in table[1:]
+                         if idx >= len(r) or str(r[idx]).strip() not in excluded]
+
+
+async def scan_window(season, window):
+    """Scans for a window: dict(latest, prev, label, latest_title, prev_title) or dict(error)."""
+    async def load():
+        base, end, label = await resolve_window_dates(season, window)
+        if base is None:
+            return {"error": label}
+        if base == end:
+            return {"error": f"Only one scan so far ({end}). Gains need two scans."}
+        latest = await db.get_scan(season, end)
+        prev = await db.get_scan(season, base)
+        if not latest or not prev:
+            return {"error": "A scan for that window is missing."}
+        excluded = await exclusions()
+        return {
+            "latest": strip_excluded(latest, excluded, "lord_id"),
+            "prev": strip_excluded(prev, excluded, "lord_id"),
+            "label": label,
+            "latest_title": end.isoformat(),
+            "prev_title": base.isoformat(),
+        }
+    return await cached(("scan_window", season, window), load)
+
+
+async def merits_window(server, season, window):
+    """Port of main.get_merits_window: (table, label) or (None, reason)."""
+    async def load():
+        dataset = merits_dataset(server, season)
+        parsed = lb.parse_window(window) if window else None
+        dates = await db.get_latest_dates(dataset, n=1)
+        if not dates:
+            return None, f"No merits export stored for {lb.server_label(server)} this season."
+        newest = dates[0]
+        if parsed is None or parsed[0] == "season":
+            data = await db.materialize_period(dataset, ID_COLUMN_MERITS, end_date=newest)
+            label = f"Season to date · through {newest}"
+        else:
+            base, end, label = await resolve_window_dates(dataset, window)
+            if base is None:
+                data = await db.materialize_period(dataset, ID_COLUMN_MERITS, end_date=newest)
+                label = f"Season to date · {label}"
+            else:
+                data = await db.materialize_period(dataset, ID_COLUMN_MERITS,
+                                                   base_date=base, end_date=end)
+        if data:
+            data = strip_excluded(data, await exclusions(), ID_COLUMN_MERITS)
+        return data, label
+    return await cached(("merits_window", server, season, window), load)
+
+
+async def merits_stack(servers, season, window):
+    """Port of main.merits_tables: several servers' exports in one table, plus Tag and Server."""
+    headers, rows, used, label = None, [], [], None
+    for server in servers:
+        data, lbl = await merits_window(server, season, window)
+        if not data:
+            if len(servers) == 1:
+                label = lbl
+            continue
+        h = [str(x).strip() for x in data[0]]
+        if headers is None:
+            headers = h + ["Tag", "Server"]
+        idx = {name: i for i, name in enumerate(h)}
+        tag = lb.SERVER_NAMES.get(server, server)
+        for r in data[1:]:
+            rows.append([r[idx[c]] if c in idx and idx[c] < len(r) else ""
+                         for c in headers[:-2]] + [tag, server])
+        used.append(server)
+        label = label or lbl
+    if headers is None:
+        return None, [], label or "No merits exports stored this season."
+    return [headers] + rows, used, label
+
+
+# ---------------------------------------------------------------------------
+# Overview
+# ---------------------------------------------------------------------------
+
+def _digits(s):
+    return "".join(ch for ch in str(s) if ch.isdigit())
+
+
+async def overview(season):
+    async def load():
+        cfg = season_cfg(season)
+        home = cfg["home"]
+        out = {"season": cfg, "scan": None, "merits": None, "scan_error": None, "merits_error": None}
+
+        win = await scan_window(season, "season")
+        if "error" in win:
+            out["scan_error"] = win["error"]
+        else:
+            gains = lb.materialize_gains(win["latest"], win["prev"], id_col="lord_id")
+            headers, rows = lb.as_dicts(gains)
+            col = lambda *n: lb.find_col(headers, *n)
+            c_srv, c_hp = col("home_server"), col("highest_power")
+            sums = {"mana": 0, "units_killed": 0, "units_dead": 0, "units_healed": 0}
+            cols = {k: col(k) for k in sums}
+            players = 0
+            for r in rows:
+                if _digits(r.get(c_srv, "")) != home or lb.to_int(r.get(c_hp, 0)) < MIN_POWER:
+                    continue
+                players += 1
+                for k, c in cols.items():
+                    if c:
+                        sums[k] += lb.to_int(r.get(c, 0))
+            top_mana, _ = lb.rank_table(gains, "mana", server=home, min_power=25_000_000, limit=10)
+            out["scan"] = {
+                "label": win["label"], "from": win["prev_title"], "to": win["latest_title"],
+                "players": players, "sums": sums, "top_mana": top_mana,
+            }
+
+        data, label = await merits_window(home, season, "season")
+        if data is None:
+            out["merits_error"] = label
+        else:
+            headers, rows = lb.as_dicts(data)
+            col = lambda *n: lb.find_col(headers, *n)
+            c_hp = col("Historical Highest Power")
+            c_total, c_enemy = col("Total Merits"), col("Enemy Merits")
+            c_t5, c_t4 = col("T5 Healed"), col("T4 Healed")
+            total = enemy = t5 = t4 = players = 0
+            for r in rows:
+                if lb.to_int(r.get(c_hp, 0)) < MIN_POWER:
+                    continue
+                players += 1
+                total += lb.to_int(r.get(c_total, 0))
+                enemy += lb.to_int(r.get(c_enemy, 0))
+                t5 += lb.to_int(r.get(c_t5, 0))
+                t4 += lb.to_int(r.get(c_t4, 0))
+            merits_args = dict(id_col=ID_COLUMN_MERITS, name_col="Character Name",
+                               power_col="Historical Highest Power", server_col=None,
+                               min_power=MIN_POWER, limit=10)
+            top_heal, _ = lb.rank_table(
+                data, lambda get: healing_mana(get("T5 Healed"), get("T4 Healed")),
+                drop_zero=True, **merits_args)
+            top_merits, _ = lb.rank_table(data, "Total Merits", **merits_args)
+            out["merits"] = {
+                "label": label, "players": players, "total": total, "enemy": enemy,
+                "heal_mana": healing_mana(t5, t4), "top_heal": top_heal, "top_merits": top_merits,
+            }
+        return out
+    return await cached(("overview", season), load)
+
+
+# ---------------------------------------------------------------------------
+# Progress: several players side by side over a window
+# ---------------------------------------------------------------------------
+
+SCAN_ROWS = [
+    # key, label, scan column
+    ("kills", "Kills", "units_killed"),
+    ("t5_kills", "T5 kills", "killcount_t5"),
+    ("deads", "Deads", "units_dead"),
+    ("healed", "Units healed", "units_healed"),
+    ("mana", "Mana gathered", "mana"),
+]
+
+MERIT_ROWS = [
+    # key, label, value spec (column name or callable)
+    ("total", "Total merits", "Total Merits"),
+    ("enemy", "Enemy merits", "Enemy Merits"),
+    ("traded", "Traded merits", lambda get: max(0, get("Total Merits") - get("Enemy Merits"))),
+    ("infantry", "Infantry merits", "Infantry Only"),
+    ("cavalry", "Cavalry merits", "Cavalry Only"),
+    ("archer", "Archer merits", "Marksman Only"),
+    ("magic", "Magic merits", "Magic Only"),
+    ("heal_mana", "Mana used (healing)", lambda get: healing_mana(get("T5 Healed"), get("T4 Healed"))),
+    ("t5_healed", "T5 healed", "T5 Healed"),
+    ("t4_healed", "T4 healed", "T4 Healed"),
+    ("build", "Build time", "Build Time"),
+    ("destroy", "Destruction", "Destruction Time"),
+]
+
+
+def parse_ids(text):
+    """Lord IDs from free text: spaces, commas, new lines. Keeps order, drops repeats."""
+    out = []
+    for token in str(text or "").replace(",", " ").replace(";", " ").split():
+        token = token.strip()
+        if token.isdigit() and 4 <= len(token) <= 12 and token not in out:
+            out.append(token)
+    return out[:config.MAX_PROGRESS_IDS]
+
+
+def _rank(values, target):
+    """1-based rank of target in {id: value}, highest first."""
+    ordered = sorted(values.items(), key=lambda kv: kv[1], reverse=True)
+    return next((i for i, (k, _) in enumerate(ordered, 1) if k == target), None)
+
+
+async def progress(season, window, ids):
+    async def load():
+        result = {"players": [], "scan_label": None, "merits_label": None,
+                  "scan_error": None, "rows": []}
+        win = await scan_window(season, window)
+        players = []
+
+        latest_map, prev_map, headers = {}, {}, []
+        if "error" in win:
+            result["scan_error"] = win["error"]
+        else:
+            result["scan_label"] = win["label"]
+            result["scan_dates"] = (win["prev_title"], win["latest_title"])
+            headers, latest_rows = lb.as_dicts(win["latest"])
+            _, prev_rows = lb.as_dicts(win["prev"])
+            c_id = lb.find_col(headers, "lord_id")
+            latest_map = {r.get(c_id, ""): r for r in latest_rows}
+            prev_map = {r.get(c_id, ""): r for r in prev_rows}
+
+        col = lambda *n: lb.find_col(headers, *n) if headers else None
+        c_name, c_tag, c_srv = col("name"), col("alliance_tag", "alliance"), col("home_server")
+        c_hp = col("highest_power")
+
+        # Scan gains of everyone on a server, for ranks within that server
+        server_gains = {}
+
+        def gains_for(server):
+            if server in server_gains:
+                return server_gains[server]
+            table = {}
+            for lid, r in latest_map.items():
+                if _digits(r.get(c_srv, "")) != server or lid not in prev_map:
+                    continue
+                p = prev_map[lid]
+                g = {}
+                for key, _, name in SCAN_ROWS:
+                    c = col(name)
+                    g[key] = max(0, lb.to_int(r.get(c, 0)) - lb.to_int(p.get(c, 0))) if c else 0
+                table[lid] = g
+            server_gains[server] = table
+            return table
+
+        merits_cache = {}
+
+        async def merits_for(server):
+            if server not in merits_cache:
+                data, label = await merits_window(server, season, window)
+                merits_cache[server] = (data, label)
+            return merits_cache[server]
+
+        for lid in ids:
+            p = {"id": lid, "found": False, "name": None, "alliance": "", "server": "",
+                 "scan": {}, "scan_rank": {}, "merits": {}, "merits_rank": {}, "notes": []}
+            row = latest_map.get(lid)
+            if row is not None:
+                p.update(found=True, name=row.get(c_name) or "?", alliance=row.get(c_tag, ""),
+                         server=_digits(row.get(c_srv, "")))
+                p["power"] = lb.to_int(row.get(c_hp, 0)) if c_hp else 0
+                base = prev_map.get(lid)
+                if base is None:
+                    p["notes"].append("Not in the earlier scan, so no scan gains for this window.")
+                else:
+                    p["power_change"] = p["power"] - lb.to_int(base.get(c_hp, 0))
+                    table = gains_for(p["server"])
+                    p["scan"] = table.get(lid, {})
+                    for key, _, _ in SCAN_ROWS:
+                        p["scan_rank"][key] = _rank({k: v[key] for k, v in table.items()}, lid)
+            elif "error" not in win:
+                p["notes"].append("Not in the latest scan.")
+
+            server = p["server"] or season_cfg(season)["home"]
+            data, label = await merits_for(server)
+            if data:
+                result["merits_label"] = result["merits_label"] or label
+                mh, mrows = lb.as_dicts(data)
+                mcol = lambda *n: lb.find_col(mh, *n)
+                c_mid, c_mpow = mcol(ID_COLUMN_MERITS), mcol("Historical Highest Power")
+                me = next((r for r in mrows if str(r.get(c_mid, "")).strip() == lid), None)
+                if me is not None:
+                    if not p["found"]:
+                        p.update(found=True, name=me.get(mcol("Character Name")) or "?",
+                                 server=server, power=lb.to_int(me.get(c_mpow, 0)))
+                    pool = [r for r in mrows if lb.to_int(r.get(c_mpow, 0)) >= MIN_POWER]
+                    if me not in pool:
+                        pool.append(me)
+                    for key, _, spec in MERIT_ROWS:
+                        def value(r, spec=spec):
+                            get = lambda c: lb.to_int(r.get(mcol(c), 0))
+                            return spec(get) if callable(spec) else get(spec)
+                        p["merits"][key] = value(me)
+                        p["merits_rank"][key] = _rank(
+                            {str(r.get(c_mid, "")).strip(): value(r) for r in pool}, lid)
+                else:
+                    p["notes"].append(f"Not in the {lb.server_label(server)} merits export.")
+            players.append(p)
+
+        result["players"] = players
+        return result
+    return await cached(("progress", season, window, tuple(ids)), load)

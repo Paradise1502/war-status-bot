@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Log in{% endblock %}
+{% block body %}
+<div class="login">
+  <div class="art" role="img" aria-label="NVR crest: Never Rivaled"></div>
+  <div class="panel">
+    <img src="/static/nvr-crest.png" alt="" width="72" height="72" style="border-radius:50%;border:1px solid var(--border-gold)">
+    <h1>NVR Stats</h1>
+    <p class="muted">War stats, leaderboards and progress for Never Rivaled. Log in with Discord: you need the {{ 'NVR Member' if access == 'members' else 'Officers' }} role in the NVR server.</p>
+    {% if error == 'expired' %}<div class="notice">That login took too long. Please try again.</div>
+    {% elif error == 'discord' %}<div class="notice error">Discord could not be reached. Please try again in a minute.</div>
+    {% elif error == 'cancelled' %}<div class="notice">Login was cancelled.</div>{% endif %}
+    {% if configured %}
+    <div><a class="btn discord-btn" href="/auth/discord">Log in with Discord</a></div>
+    {% else %}
+    <div class="notice error">Discord login is not set up yet (DISCORD_CLIENT_ID, DISCORD_CLIENT_SECRET and the bot token are needed).</div>
+    {% endif %}
+    <p class="fineprint">Discord only shares your user ID, name and avatar. No passwords are stored. Logins are recorded for the alliance admin.</p>
+  </div>
+</div>
+{% endblock %}

@@ -7,6 +7,8 @@ A Discord bot for running an alliance during a Call of Dragons season: war stats
 | File | What it does |
 | --- | --- |
 | `main.py` | The bot: stats and leaderboards, matchups, daily report, war/shell channels, RSS queue, translator, help |
+| `season_config.py` | Everything that changes between seasons (seasons, servers, Sun/Moon roster, mana rates). Shared by the bot and the website |
+| `web/` | NVR Stats website (see below) |
 | `db.py` | Postgres storage for scans and merits exports, exclusions, settings and `!link` |
 | `lb.py` | Shared leaderboard engine: argument parsing, ranking, paged embeds |
 | `dashboard.py` | Alliance ability dashboard and officer panel (cog) |
@@ -45,6 +47,8 @@ Use a persistent volume for `/data`, or everything in it resets on each deploy. 
 
 ## New season
 
+Steps 1 to 4 are in `season_config.py`, which the website reads too.
+
 1. Add the season to `SEASON_SHEETS` (value `None` if it only lives in the database).
 2. Add a block to `SEASON_CONFIG` with its label, start and end dates, home server and matchups.
 3. Add any new servers to `ALL_SERVERS` and `SERVER_COLORS`.
@@ -53,6 +57,31 @@ Use a persistent volume for `/data`, or everything in it resets on each deploy. 
 6. On the export PC, turn the export back on: `Enable-ScheduledTask -TaskName "codexport"` in PowerShell.
 
 Between seasons, set `AUTOMATION_ENABLED = False` and run `Disable-ScheduledTask -TaskName "codexport"`.
+
+## NVR Stats website (`web/`)
+
+A private website with the bot's data: Overview, every leaderboard, troop merits and Progress (compare lord IDs over any window), with CSV downloads. Login is with Discord, and access depends on Discord roles in the NVR server: the Officers role (or the boss role) while testing, every NVR member once `WEB_ACCESS=members` is set. The website only reads the bot's database; its only writes are its own logins (`web_sessions`) and the login log (`web_login_log`), tables the bot creates on startup.
+
+It runs as a second Railway service from this repo, next to the bot:
+
+1. **Discord Developer Portal** > the bot's application > OAuth2: add the redirect `https://<website address>/auth/callback`, and copy the Client ID and Client Secret.
+2. **Railway** > the bot's project > New > GitHub Repo > this repo. In the new service: Settings > Config-as-code > Railway Config File `/web/railway.toml`, then Settings > Networking > Generate Domain (free `*.up.railway.app` address).
+3. Set the website service's variables:
+
+| Name | Value |
+| --- | --- |
+| `DATABASE_URL` | Reference the Postgres service's `DATABASE_URL` (like the bot) |
+| `DISCORD_CLIENT_ID` | From step 1 |
+| `DISCORD_CLIENT_SECRET` | From step 1 |
+| `DISCORD_BOT_TOKEN` | Reference the bot service's `TOKEN` (only used to read members' roles) |
+| `WEB_ACCESS` | `officers` (default) or `members` |
+| `WEB_BASE_URL` | Optional: only if the address isn't Railway's own domain |
+| `WEB_DATABASE_URL` | Optional: a read-only login made with `web/setup.sql` |
+| `DISCORD_GUILD_ID` | Optional: found automatically |
+
+Every database connection the website opens is read-only, even with the bot's `DATABASE_URL`. `web/setup.sql` adds a separate read-only login on top, if wanted.
+
+Run it locally from the repo root: `uvicorn web.app:app --reload` (needs `DATABASE_URL`).
 
 ## Commands
 
