@@ -455,18 +455,26 @@ async def player_page(request: Request, lord_id: str):
     ctx = await season_context(request)
     lord_id = "".join(ch for ch in lord_id if ch.isdigit())[:12]
     info = await insights.player(ctx["season"], lord_id) if lord_id else {"found": False, "id": lord_id}
-    chart_list = []
+    chart_list, extras = [], None
     if info.get("found"):
-        hist = info["scan_history"]
-        for i, (key, label, _) in enumerate(insights.SCAN_HISTORY):
-            # The first chart spans two columns on the page, so it is drawn twice as wide
-            chart_list.append((label, charts.line_chart([(r["date"], r[key]) for r in hist], label=label,
-                                                        width=750 if i == 0 else 360)))
-        mh = info["merits_history"]
-        chart_list.append(("Merits (export)", charts.line_chart(
-            [(r["date"], r["merits"]) for r in mh], label="Merits", color="#e0702e")))
-        chart_list.append(("Mana used (healing)", charts.line_chart(
-            [(r["date"], r["heal_mana"]) for r in mh], label="Mana used", color="#e0702e")))
+        hist, mh = info["scan_history"], info["merits_history"]
+        # Power is a level, so it stays a line; everything else is what was gained each
+        # day, so quiet days and big fight days stand out. The best day is lit.
+        chart_list.append(("Highest power", "line", charts.line_chart(
+            [(r["date"], r["power"]) for r in hist], label="Highest power", width=750), True))
+        chart_list.append(("Mana gathered per day", "bars", charts.bar_chart(
+            insights._daily(hist, "mana"), label="Mana gathered per day"), False))
+        for key, label in (("kills", "Kills"), ("deads", "Deads"), ("healed", "Units healed")):
+            chart_list.append((f"{label} per day", "bars", charts.bar_chart(
+                insights._daily(hist, key), label=f"{label} per day"), False))
+        merit_days = insights._daily(mh, "merits")
+        if mh and not merit_days:
+            merit_days = [(mh[0]["date"], mh[0]["merits"])]
+        chart_list.append(("Merits per day", "bars", charts.bar_chart(
+            merit_days, label="Merits per day", width=750), True))
+        chart_list.append(("Mana used per day", "bars", charts.bar_chart(
+            insights._daily(mh, "heal_mana"), label="Mana used per day"), False))
+        extras = await insights.player_extras(ctx["season"], lord_id, info)
     linked = await auth.linked_lord_id(user["user_id"])
     elsewhere = []
     if not info.get("found") and lord_id:
@@ -474,7 +482,7 @@ async def player_page(request: Request, lord_id: str):
         elsewhere = [s for s in ctx["seasons"] if s["key"] in have]
     team = await insights.team_ranks(ctx["season"], lord_id) if info.get("found") else None
     return page(request, "player.html", user, "me" if linked == lord_id else "player",
-                info=info, charts=chart_list, elsewhere=elsewhere, team=team, **ctx)
+                info=info, charts=chart_list, extras=extras, elsewhere=elsewhere, team=team, **ctx)
 
 
 @app.get("/api/search")
