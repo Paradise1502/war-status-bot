@@ -35,6 +35,9 @@
   });
   raf = requestAnimationFrame(frame);
 })();
+/* The crest video stands still for people who turn off animations */
+if (matchMedia("(prefers-reduced-motion: reduce)").matches)
+  document.querySelectorAll("video.crest").forEach(function (v) { v.removeAttribute("autoplay"); v.pause(); });
 /* Big numbers count up once on load */
 (function () {
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;

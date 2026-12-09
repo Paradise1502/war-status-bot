@@ -9,6 +9,7 @@ resolve_window_dates / get_merits_window exactly, so the website shows the
 same numbers as the bot's commands.
 """
 
+import asyncio
 import time
 from datetime import date, timedelta
 
@@ -54,13 +55,22 @@ async def data_version():
     return _version[1]
 
 
+_building = {}                  # (key, version) -> task, so visitors share one build
+
+
 async def cached(key, fn):
     version = await data_version()
     now = time.monotonic()
     hit = _cache.get(key)
     if hit and hit[0] == version and now - hit[1] < config.CACHE_SECONDS:
         return hit[2]
-    value = await fn()
+    # When new data arrives, everyone opening the same page waits for one build
+    # instead of each running the same heavy queries.
+    job = _building.get((key, version))
+    if job is None:
+        job = _building[(key, version)] = asyncio.ensure_future(fn())
+        job.add_done_callback(lambda _: _building.pop((key, version), None))
+    value = await asyncio.shield(job)
     _cache[key] = (version, now, value)
     if len(_cache) > 1000:
         for k in sorted(_cache, key=lambda k: _cache[k][1])[:200]:

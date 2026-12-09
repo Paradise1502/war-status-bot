@@ -103,13 +103,13 @@ code { font-size: 12px; color: var(--gold-hi); background: rgba(217,174,90,.08);
 .tab[aria-current="page"]::after { transform: scaleX(1); }
 
 .crest-link { position: relative; z-index: 2; justify-self: center; width: 112px; height: 68px; }
-.crest-link img {
+.crest-link .crest {
   position: absolute; left: 50%; top: 6px; transform: translateX(-50%);
   width: 104px; height: 104px; border-radius: 50%;
   filter: drop-shadow(0 6px 18px rgba(0,0,0,.7)) drop-shadow(0 0 14px rgba(240,122,44,.25));
   transition: transform .3s var(--ease);
 }
-.crest-link:hover img { transform: translateX(-50%) scale(1.04); }
+.crest-link:hover .crest { transform: translateX(-50%) scale(1.04); }
 
 .topbar-right { display: flex; align-items: center; min-width: 0; }
 .userbox { margin-left: auto; padding-left: 12px; height: 68px; display: flex; align-items: center; gap: 10px; }
@@ -413,7 +413,7 @@ td.n.dim { color: var(--muted); font-weight: 500; }
    --------------------------------------------------------------------------- */
 .login { min-height: 100vh; display: grid; place-items: center; padding: 40px; }
 .login-card { width: 460px; text-align: center; padding: 40px 44px 34px; }
-.login-card img { width: 220px; height: 220px; border-radius: 50%; margin: -10px auto 6px; display: block;
+.login-card .crest { width: 220px; height: 220px; border-radius: 50%; margin: -10px auto 6px; display: block;
   filter: drop-shadow(0 10px 30px rgba(0,0,0,.8)) drop-shadow(0 0 30px rgba(240,122,44,.25)); }
 .login-card h1 { font-size: 38px; }
 .login-card p { color: var(--muted); }

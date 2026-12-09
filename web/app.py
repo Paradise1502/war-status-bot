@@ -204,6 +204,23 @@ def to_login():
     return response
 
 
+class LoginNeeded(Exception):
+    pass
+
+
+@app.exception_handler(LoginNeeded)
+async def login_needed(request, exc):
+    return to_login()
+
+
+async def need_user(request):
+    """The logged-in user; anyone else is sent to the login page."""
+    user = await current_user(request)
+    if not user:
+        raise LoginNeeded
+    return user
+
+
 def page(request, name, user, active, **ctx):
     return templates.TemplateResponse(request, name, {
         "user": user, "active": active, "avatar": auth.avatar_url(user),
@@ -344,9 +361,7 @@ async def healthz():
 
 @app.get("/", response_class=HTMLResponse)
 async def overview_page(request: Request):
-    user = await current_user(request)
-    if not user:
-        return to_login()
+    user = await need_user(request)
     ctx = await season_context(request)
     info = await data.overview(ctx["season"])
     cfg = info["season"]
@@ -363,9 +378,7 @@ async def overview_page(request: Request):
 
 @app.get("/leaderboards", response_class=HTMLResponse)
 async def leaderboards_page(request: Request):
-    user = await current_user(request)
-    if not user:
-        return to_login()
+    user = await need_user(request)
     ctx = await season_context(request)
     q = request.query_params
     board = boards.get(q.get("board", "merits"))
@@ -404,9 +417,7 @@ async def leaderboards_page(request: Request):
 
 @app.get("/progress", response_class=HTMLResponse)
 async def progress_page(request: Request):
-    user = await current_user(request)
-    if not user:
-        return to_login()
+    user = await need_user(request)
     ctx = await season_context(request)
     q = request.query_params
     linked = await auth.linked_lord_id(user["user_id"])
@@ -438,9 +449,7 @@ async def progress_page(request: Request):
 
 @app.get("/me")
 async def my_page(request: Request):
-    user = await current_user(request)
-    if not user:
-        return to_login()
+    user = await need_user(request)
     linked = await auth.linked_lord_id(user["user_id"])
     if not linked:
         return RedirectResponse("/progress?nolink=1", status_code=303)
@@ -449,9 +458,7 @@ async def my_page(request: Request):
 
 @app.get("/player/{lord_id}", response_class=HTMLResponse)
 async def player_page(request: Request, lord_id: str):
-    user = await current_user(request)
-    if not user:
-        return to_login()
+    user = await need_user(request)
     ctx = await season_context(request)
     lord_id = "".join(ch for ch in lord_id if ch.isdigit())[:12]
     info = await insights.player(ctx["season"], lord_id) if lord_id else {"found": False, "id": lord_id}
@@ -487,9 +494,7 @@ async def player_page(request: Request, lord_id: str):
 
 @app.get("/compare", response_class=HTMLResponse)
 async def compare_page(request: Request):
-    user = await current_user(request)
-    if not user:
-        return to_login()
+    user = await need_user(request)
     ctx = await season_context(request)
     q = request.query_params
     clean = lambda v: "".join(ch for ch in (v or "") if ch.isdigit())[:12]
@@ -516,15 +521,13 @@ async def search_api(request: Request):
 
 @app.get("/teams", response_class=HTMLResponse)
 async def teams_page(request: Request):
-    user = await current_user(request)
-    if not user:
-        return to_login()
+    user = await need_user(request)
     ctx = await season_context(request)
     info = await insights.teams(ctx["season"], ctx["window"])
     if request.query_params.get("format") == "csv":
         rows = [[t, p["lord_id"], p["name"], p["alliance"], p["power"], p["merits"], p["enemy"],
                  p["kills"], p["deads"], p["healed"], p["mana"], p["heal_mana"]]
-                for t in insights.TEAMS for p in info["teams"][t]["players"]]
+                for t in info["teams"] for p in info["teams"][t]["players"]]  # empty when no scans
         return csv_response(f"nvr_sun_moon_{ctx['season']}.csv",
                             ["team", "lord_id", "name", "alliance", "highest_power", "merits", "enemy_merits",
                              "kills", "deads", "units_healed", "mana_gathered", "mana_used"], rows)
@@ -533,9 +536,7 @@ async def teams_page(request: Request):
 
 @app.get("/zones", response_class=HTMLResponse)
 async def zones_page(request: Request):
-    user = await current_user(request)
-    if not user:
-        return to_login()
+    user = await need_user(request)
     ctx = await season_context(request)
     zones = data.season_zones(ctx["season"])
     try:
@@ -572,9 +573,7 @@ def forbidden(request, user):
 
 @app.get("/officer", response_class=HTMLResponse)
 async def officer_page(request: Request):
-    user = await current_user(request)
-    if not user:
-        return to_login()
+    user = await need_user(request)
     if not auth.is_officer(user):
         return forbidden(request, user)
     ctx = await season_context(request)
@@ -595,9 +594,7 @@ async def officer_page(request: Request):
 
 @app.get("/admin", response_class=HTMLResponse)
 async def admin_page(request: Request):
-    user = await current_user(request)
-    if not user:
-        return to_login()
+    user = await need_user(request)
     if not auth.is_admin(user):
         return forbidden(request, user)
     log_rows, sessions, people = await insights.login_log()
@@ -608,9 +605,7 @@ async def admin_page(request: Request):
 
 @app.post("/admin/logout-all")
 async def admin_logout_all(request: Request):
-    user = await current_user(request)
-    if not user:
-        return to_login()
+    user = await need_user(request)
     if not auth.is_admin(user) or cross_site(request):
         return RedirectResponse("/", status_code=303)
     log.warning("log out everyone, by %s (%s)", user["username"], user["user_id"])
