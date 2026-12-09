@@ -17,7 +17,7 @@ from datetime import date
 from pathlib import Path
 
 from fastapi import FastAPI, Request
-from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
@@ -64,7 +64,20 @@ def signed(n):
     return ("+" if n > 0 else "") + lb.fmt(int(n))
 
 
-templates.env.filters.update(fmt=fmt, full=full, signed=signed,
+def ago(when):
+    """'5 min ago', '3 h ago', '2 days ago' for a timezone-aware datetime."""
+    if not when:
+        return ""
+    from datetime import datetime, timezone
+    mins = int((datetime.now(timezone.utc) - when).total_seconds() // 60)
+    if mins < 60:
+        return f"{max(mins, 1)} min ago"
+    if mins < 48 * 60:
+        return f"{mins // 60} h ago"
+    return f"{mins // 1440} days ago"
+
+
+templates.env.filters.update(fmt=fmt, full=full, signed=signed, ago=ago,
                              dollars=lambda n: f"${data.mana_dollars(n or 0):,}",
                              server=lambda s: lb.server_label(str(s)) if s else "")
 
@@ -227,7 +240,8 @@ async def overview_page(request: Request):
         total_days = (cfg["end"] - cfg["start"]).days + 1
         day = min(max((today - cfg["start"]).days + 1, 0), total_days)
     zones = await insights.matchups(ctx["season"], "season")
-    return page(request, "overview.html", user, "overview", info=info, zones=zones,
+    moves = await data.movers(ctx["season"])
+    return page(request, "overview.html", user, "overview", info=info, zones=zones, moves=moves,
                 day=day, total_days=total_days, **ctx)
 
 
@@ -337,8 +351,19 @@ async def player_page(request: Request, lord_id: str):
     if not info.get("found") and lord_id:
         have = await insights.player_seasons(lord_id)
         elsewhere = [s for s in ctx["seasons"] if s["key"] in have]
+    team = await insights.team_ranks(ctx["season"], lord_id) if info.get("found") else None
     return page(request, "player.html", user, "me" if linked == lord_id else "player",
-                info=info, charts=chart_list, elsewhere=elsewhere, **ctx)
+                info=info, charts=chart_list, elsewhere=elsewhere, team=team, **ctx)
+
+
+@app.get("/api/search")
+async def search_api(request: Request):
+    user = await current_user(request)
+    if not user:
+        return JSONResponse({"error": "login"}, status_code=401)
+    season = data.pick_season(request.query_params.get("season"), await data.seasons())
+    found = await data.search_players(season, request.query_params.get("q", ""))
+    return JSONResponse([{k: e[k] for k in ("lord_id", "name", "alliance", "server")} for e in found])
 
 
 @app.get("/teams", response_class=HTMLResponse)
@@ -372,8 +397,18 @@ async def zones_page(request: Request):
     if not 0 <= zone_index < len(info["zones"]):
         zone_index = 0
     zone = info["zones"][zone_index] if info["zones"] else None
+    trend_charts = []
+    if zone:
+        ours, theirs = data.season_cfg(ctx["season"])["matchups"][zone_index]
+        trends = await insights.zone_trends(ctx["season"], ours, theirs)
+        trend_charts = [
+            ("Merits, season to date", "From each server's merits export",
+             charts.duel_chart(trends.get("merits", []), label="Merits by day")),
+            ("Kills since the first scan", "From the daily scans",
+             charts.duel_chart(trends.get("kills", []), label="Kills by day")),
+        ]
     return page(request, "zones.html", user, "zones", info=info, zone=zone,
-                zone_index=zone_index, **ctx)
+                zone_index=zone_index, trend_charts=trend_charts, **ctx)
 
 
 @app.get("/matchups")

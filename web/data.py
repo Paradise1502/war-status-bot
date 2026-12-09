@@ -107,8 +107,8 @@ async def seasons():
 async def _load_seasons():
     async with db.pool().acquire() as conn:
         rows = await conn.fetch(
-            "SELECT season, count(*) AS n, min(scan_date) AS first, max(scan_date) AS last "
-            "FROM scan_meta GROUP BY season"
+            "SELECT season, count(*) AS n, min(scan_date) AS first, max(scan_date) AS last, "
+            "max(ingested_at) AS updated FROM scan_meta GROUP BY season"
         )
     have = {r["season"]: r for r in rows}
     out = []
@@ -121,6 +121,8 @@ async def _load_seasons():
             "first_scan": scans["first"] if scans else None,
             "last_scan": scans["last"] if scans else None,
             "last_export": merits["last"] if merits else None,
+            "scan_updated": scans["updated"] if scans else None,
+            "export_updated": merits["updated"] if merits else None,
         })
         out.append(cfg)
     out.sort(key=lambda c: c["start"] or date.min, reverse=True)
@@ -526,3 +528,107 @@ async def progress(season, window, ids):
         result["players"] = players
         return result
     return await cached(("progress", season, window, tuple(ids)), load)
+
+
+# ---------------------------------------------------------------------------
+# Player search: by lord ID or name, in one season's scans and merits exports
+# ---------------------------------------------------------------------------
+
+def _like(text):
+    return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+async def search_players(season, query, limit=12):
+    """Players whose lord ID starts with, or whose name contains, query. Newest row per player."""
+    q = str(query or "").strip()[:40]
+    if len(q) < 2:
+        return []
+    digits = q.isdigit()
+    async def load():
+        async with db.pool().acquire() as conn:
+            rows = await conn.fetch(
+                """
+                SELECT DISTINCT ON (lord_id) lord_id, name, alliance, home_server, season, power
+                FROM scans
+                WHERE (season = $1 OR season LIKE $2)
+                  AND (CASE WHEN $3 THEN lord_id LIKE $4 ELSE name ILIKE $5 END)
+                ORDER BY lord_id, scan_date DESC
+                LIMIT 300
+                """,
+                season, _like(season) + "\\_s%", digits, _like(q) + "%", "%" + _like(q) + "%")
+        out = []
+        for r in rows:
+            server = r["home_server"] or (r["season"].split("_s")[-1] if "_s" in r["season"] else "")
+            name = r["name"] or "?"
+            low, ql = name.lower(), q.lower()
+            score = (0 if r["lord_id"] == q or low == ql else 1 if low.startswith(ql) else 2)
+            out.append({"lord_id": r["lord_id"], "name": name, "alliance": r["alliance"] or "",
+                        "server": _digits(server), "power": r["power"] or 0, "score": score})
+        out.sort(key=lambda e: (e["score"], -e["power"]))
+        return out[:limit]
+    return await cached(("search", season, q.lower()), load)
+
+
+# ---------------------------------------------------------------------------
+# Biggest movers since the previous scan / export
+# ---------------------------------------------------------------------------
+
+async def _last_two_scans(season):
+    dates = await db.get_latest_dates(season, n=2)
+    if len(dates) < 2:
+        return {"error": "Needs two daily scans."}
+    latest, prev = await db.get_scan(season, dates[0]), await db.get_scan(season, dates[1])
+    if not latest or not prev:
+        return {"error": "A scan is missing."}
+    excluded = await exclusions()
+    return {"latest": strip_excluded(latest, excluded, "lord_id"),
+            "prev": strip_excluded(prev, excluded, "lord_id"),
+            "latest_title": dates[0].isoformat(), "prev_title": dates[1].isoformat()}
+
+
+async def movers(season, limit=5):
+    async def load():
+        home = season_cfg(season)["home"]
+        out = {"scan": None, "merits": None, "scan_error": None, "merits_error": None}
+        win = await _last_two_scans(season)
+        if "error" in win:
+            out["scan_error"] = win["error"]
+        else:
+            gains = lb.materialize_gains(win["latest"], win["prev"], id_col="lord_id")
+            boards = {}
+            for key, col in (("kills", "units_killed"), ("mana", "mana"), ("deads", "units_dead")):
+                boards[key], _ = lb.rank_table(gains, col, server=home, min_power=25_000_000,
+                                               limit=limit, drop_zero=True)
+            # Who left NVR's server, or joined it, between the two scans
+            h, latest = lb.as_dicts(win["latest"])
+            _, prev = lb.as_dicts(win["prev"])
+            col = lambda *n: lb.find_col(h, *n)
+            c_id, c_srv, c_hp, c_name, c_tag = (col("lord_id"), col("home_server"), col("highest_power"),
+                                                 col("name"), col("alliance_tag"))
+            def ours(rows):
+                return {r.get(c_id, ""): r for r in rows
+                        if _digits(r.get(c_srv, "")) == home and lb.to_int(r.get(c_hp, 0)) >= MIN_POWER}
+            now, before = ours(latest), ours(prev)
+            person = lambda r: {"lord_id": r.get(c_id, ""), "name": r.get(c_name) or "?",
+                                "alliance": r.get(c_tag, ""), "power": lb.to_int(r.get(c_hp, 0))}
+            left = sorted((person(r) for k, r in before.items() if k not in now), key=lambda e: -e["power"])
+            joined = sorted((person(r) for k, r in now.items() if k not in before), key=lambda e: -e["power"])
+            out["scan"] = {"label": f"{win['prev_title']} to {win['latest_title']}", "boards": boards,
+                           "left": left, "joined": joined}
+        dataset = merits_dataset(home, season)
+        dates = await db.get_latest_dates(dataset, n=2)
+        data = None
+        if len(dates) < 2:
+            out["merits_error"] = "Needs two merits exports."
+        else:
+            data = await db.materialize_period(dataset, ID_COLUMN_MERITS, base_date=dates[1], end_date=dates[0])
+            if data:
+                data = strip_excluded(data, await exclusions(), ID_COLUMN_MERITS)
+            label = f"Exports {dates[1]} to {dates[0]}"
+        if data:
+            top, _ = lb.rank_table(data, "Total Merits", id_col=ID_COLUMN_MERITS, name_col="Character Name",
+                                   power_col="Historical Highest Power", server_col=None,
+                                   min_power=MIN_POWER, limit=limit, drop_zero=True)
+            out["merits"] = {"label": label, "top": top}
+        return out
+    return await cached(("movers", season), load)

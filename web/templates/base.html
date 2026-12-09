@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500&family=Mona+Sans:wdth,wght@75..125,200..900&display=swap">
-  <link rel="stylesheet" href="/static/site.css?v=5">
+  <link rel="stylesheet" href="/static/site.css?v=6">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -41,13 +41,30 @@
     </div>
   </div>
 </header>
-{% if is_officer %}
-<nav class="officer-strip" aria-label="Officers">
-  <span>Officers</span>
-  <a href="/officer{{ q }}" {% if active == 'officer' %}aria-current="page"{% endif %}>Officer checks</a>
-  {% if is_admin %}<a href="/admin" {% if active == 'admin' %}aria-current="page"{% endif %}>Login log</a>{% endif %}
-</nav>
-{% endif %}
+<div class="substrip">
+  <div class="substrip-left">
+    <div class="search" data-search="go">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4"/></svg>
+      <input type="search" placeholder="Find a player by name or ID" aria-label="Find a player by name or lord ID" autocomplete="off" spellcheck="false" data-season="{{ season or '' }}">
+      <ul class="search-results" role="listbox" hidden></ul>
+    </div>
+    {% for s in (seasons or []) if s.key == season %}
+    {% set newest = [s.scan_updated, s.export_updated]|select|max if (s.scan_updated or s.export_updated) else none %}
+    <div class="fresh {% if not newest %}stale{% endif %}" title="Newest data stored for {{ s.label }}">
+      <i></i>
+      {% if newest %}Updated {{ newest|ago }} · scan {{ s.last_scan.strftime('%d %b') if s.last_scan else 'none' }} · export {{ s.last_export.strftime('%d %b') if s.last_export else 'none' }}
+      {% else %}No data for {{ s.label }} yet{% endif %}
+    </div>
+    {% endfor %}
+  </div>
+  {% if is_officer %}
+  <nav class="officer-strip" aria-label="Officers">
+    <span>Officers</span>
+    <a href="/officer{{ q }}" {% if active == 'officer' %}aria-current="page"{% endif %}>Officer checks</a>
+    {% if is_admin %}<a href="/admin" {% if active == 'admin' %}aria-current="page"{% endif %}>Login log</a>{% endif %}
+  </nav>
+  {% endif %}
+</div>
 <main class="page" id="main">
   {% block content %}{% endblock %}
 </main>
@@ -109,6 +126,61 @@
     show(0); requestAnimationFrame(step);
   });
 })();
+/* Player search: type a name or lord ID, pick a result. data-search="go" opens the
+   player page; data-search="add" adds the ID to the field named in data-target. */
+document.querySelectorAll("[data-search]").forEach(function (box) {
+  var input = box.querySelector("input"), list = box.querySelector(".search-results"), timer, items = [], pos = -1;
+  var season = input.dataset.season || new URLSearchParams(location.search).get("season") || "";
+  function pick(it) {
+    if (box.dataset.search === "add") {
+      var field = document.querySelector(box.dataset.target), ids = field.value.split(/[\s,;]+/).filter(Boolean);
+      if (ids.indexOf(it.lord_id) < 0) ids.push(it.lord_id);
+      field.value = ids.join(", "); input.value = ""; close(); field.dispatchEvent(new Event("change"));
+    } else {
+      location.href = "/player/" + it.lord_id + (season ? "?season=" + encodeURIComponent(season) : "");
+    }
+  }
+  function close() { list.hidden = true; pos = -1; }
+  function draw() {
+    list.innerHTML = "";
+    items.forEach(function (it, i) {
+      var li = document.createElement("li"); li.setAttribute("role", "option");
+      if (i === pos) li.className = "on";
+      var tag = it.alliance ? "<span class=\"tag\"></span>" : "";
+      li.innerHTML = tag + "<b></b><small></small>";
+      if (it.alliance) li.querySelector(".tag").textContent = it.alliance;
+      li.querySelector("b").textContent = it.name;
+      li.querySelector("small").textContent = it.lord_id + (it.server ? " · " + it.server : "");
+      li.addEventListener("mousedown", function (e) { e.preventDefault(); pick(it); });
+      list.appendChild(li);
+    });
+    if (!items.length && input.value.trim().length >= 2) {
+      var li = document.createElement("li"); li.className = "none"; li.textContent = "No player found"; list.appendChild(li);
+    }
+    list.hidden = input.value.trim().length < 2;
+  }
+  input.addEventListener("input", function () {
+    clearTimeout(timer);
+    var q = input.value.trim();
+    if (q.length < 2) { items = []; close(); return; }
+    timer = setTimeout(function () {
+      fetch("/api/search?q=" + encodeURIComponent(q) + "&season=" + encodeURIComponent(season))
+        .then(function (r) { return r.ok ? r.json() : []; })
+        .then(function (res) { if (input.value.trim() === q) { items = res; pos = res.length ? 0 : -1; draw(); } });
+    }, 180);
+  });
+  input.addEventListener("keydown", function (e) {
+    if (e.key === "ArrowDown" && items.length) { pos = (pos + 1) % items.length; draw(); e.preventDefault(); }
+    else if (e.key === "ArrowUp" && items.length) { pos = (pos - 1 + items.length) % items.length; draw(); e.preventDefault(); }
+    else if (e.key === "Enter") {
+      e.preventDefault();
+      if (pos >= 0 && items[pos]) pick(items[pos]);
+      else if (/^\d{4,12}$/.test(input.value.trim())) pick({ lord_id: input.value.trim() });
+    } else if (e.key === "Escape") { close(); }
+  });
+  input.addEventListener("blur", function () { setTimeout(close, 120); });
+  input.addEventListener("focus", function () { if (items.length) draw(); });
+});
 /* Season pickers that apply right away */
 document.querySelectorAll("[data-autosubmit]").forEach(function (s) {
   s.addEventListener("change", function () { s.form.submit(); });

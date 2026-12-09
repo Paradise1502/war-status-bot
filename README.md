@@ -25,6 +25,7 @@ A Discord bot for running an alliance during a Call of Dragons season: war stats
 | `DATA_DIR` | no | Where the JSON state files go. Defaults to `/data` when it exists, else the working directory |
 | `ACTIVITY_DB_PATH` | no | SQLite file for activity checks. Default `/data/activity_checks.db` |
 | `DEEPL_API_KEY` | no | Makes translation more reliable (free DeepL key) |
+| `WEB_URL` | no | The NVR Stats website; `!progress` links to the player page there. Defaults to the Railway address; set it empty to turn the link off |
 | `MYMEMORY_EMAIL` | no | Raises the MyMemory translation fallback's free limit |
 | `OPSEC_FINGERPRINT_SECRET` | no | Secret for broadcast fingerprints. Falls back to the built-in value; changing it changes every phrase, so older broadcasts can then only be traced with the old secret |
 

@@ -65,6 +65,28 @@
 </div>
 {% endif %}
 
+{% macro mover_list(entries, empty) %}
+  {% if entries %}<ul class="mlist">{% for e in entries %}
+    <li><a href="/player/{{ e.lord_id }}?season={{ season }}">{{ e.name }}</a><span class="v" title="{{ e.value|full }}">+{{ e.value|fmt }}</span></li>
+  {% endfor %}</ul>{% else %}<p class="faint">{{ empty }}</p>{% endif %}
+{% endmacro %}
+<div class="section-title" data-enter="3"><h2>Biggest movers</h2><span class="faint">{% if moves.scan %}Scans {{ moves.scan.label }}{% endif %}{% if moves.merits %} · {{ moves.merits.label }}{% endif %}</span></div>
+<div class="panel movers mb" data-enter="3">
+  <div class="grid cols-4">
+    <div><h3>Merits</h3>{{ mover_list(moves.merits.top if moves.merits else [], moves.merits_error) }}</div>
+    <div><h3>Kills</h3>{{ mover_list(moves.scan.boards.kills if moves.scan else [], moves.scan_error) }}</div>
+    <div><h3>Mana gathered</h3>{{ mover_list(moves.scan.boards.mana if moves.scan else [], moves.scan_error) }}</div>
+    <div><h3>Left or joined {{ info.season.home|server }}</h3>
+      {% if moves.scan %}
+        {% if moves.scan.left or moves.scan.joined %}<ul class="mlist">
+          {% for e in moves.scan.left[:5] %}<li><a href="/player/{{ e.lord_id }}?season={{ season }}">{{ e.name }}</a><span class="v out">left</span></li>{% endfor %}
+          {% for e in moves.scan.joined[:5] %}<li><a href="/player/{{ e.lord_id }}?season={{ season }}">{{ e.name }}</a><span class="v">joined</span></li>{% endfor %}
+        </ul>{% else %}<p class="faint">Nobody with 50M+ power left or joined.</p>{% endif %}
+      {% else %}<p class="faint">{{ moves.scan_error }}</p>{% endif %}
+    </div>
+  </div>
+</div>
+
 <div class="grid cols-3" data-enter="4">
   <section class="panel">
     <div class="panel-head"><h2>Top mana gathered</h2><a class="more" href="/leaderboards?season={{ season }}&board=mana">Board</a></div>
