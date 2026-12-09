@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% from "_macros.html" import season_window, window_script, top_list %}
+{% block title %}{{ zone.name if zone else 'Zones' }}{% endblock %}
+{% block content %}
+<section class="hero" data-enter>
+  <div>
+    <div class="eyebrow">{% for s in seasons if s.key == season %}{{ s.label }}{% endfor %}{% if info.label %} · {{ info.label }}{% endif %}</div>
+    <h1>{{ zone.name if zone else 'Zones' }}</h1>
+    <p>Our side against theirs, players with 50M+ highest power. Kills, deads, healing and mana come from the daily scans, merits from each server's export. Same numbers as <code>!matchups</code>.</p>
+  </div>
+  {% if info.zones|length > 1 %}
+  <nav class="seg hero-side" aria-label="Zones">
+    {% for z in info.zones %}<a href="{{ request.url.include_query_params(zone=loop.index0) }}" {% if loop.index0 == zone_index %}aria-current="true"{% endif %}>{{ z.name }}</a>{% endfor %}
+  </nav>
+  {% endif %}
+</section>
+
+<form class="panel filters mb" method="get" data-enter="2">
+  <input type="hidden" name="zone" value="{{ zone_index }}">
+  {{ season_window(seasons, season, window_choices, window_choice, date_from, date_to) }}
+  <button class="btn" type="submit">Show</button>
+</form>
+
+{% if info.error %}<div class="notice">{{ info.error }}</div>{% endif %}
+{% if not zone %}
+<div class="notice">No zones are set for this season yet.</div>
+{% else %}
+{% set us = zone.ours %}{% set them = zone.theirs %}
+<div class="panel lit mb" data-enter="3">
+  <div class="versus-head">
+    <div class="side-name us">{{ us.tags|join(' · ') }}<small>{{ us.servers|map(attribute='id')|map('server')|join(', ') }} · {{ us.players }} players</small></div>
+    <div class="vs-badge">VS</div>
+    <div class="side-name them">{{ them.tags|join(' · ') }}<small>{{ them.servers|map(attribute='id')|map('server')|join(', ') }} · {{ them.players }} players</small></div>
+  </div>
+  {% for key, label in [('power','Highest power'),('merits','Merits'),('enemy','Enemy merits'),('kills','Kills'),('deads','Deads'),('healed','Units healed'),('mana','Mana gathered'),('heal_mana','Mana used on healing')] %}
+    {% set a = us[key] %}{% set b = them[key] %}{% set m = [a, b, 1]|max %}
+    <div class="duel">
+      <span class="a {% if a > b %}lead{% endif %}" title="{{ a|full }}">{{ a|fmt }}</span>
+      <span class="track left"><i style="width: {{ (100 * a / m)|round(1) }}%"></i></span>
+      <span class="label">{{ label }}</span>
+      <span class="track right"><i style="width: {{ (100 * b / m)|round(1) }}%"></i></span>
+      <span class="b {% if b > a %}lead{% endif %}" title="{{ b|full }}">{{ b|fmt }}</span>
+    </div>
+  {% endfor %}
+</div>
+
+<div class="section-title" data-enter="3"><h2>Servers in this zone</h2></div>
+<div class="server-cards mb" data-enter="3">
+  {% for side, rows in [('us', us.servers), ('them', them.servers)] %}{% for s in rows %}
+  <div class="panel server-card {{ side }}">
+    <div class="sname"><b>{{ s.id|server }}</b><span class="tag {% if side == 'them' %}enemy{% endif %}">{{ 'Ours' if side == 'us' else 'Enemy' }}</span></div>
+    <dl>
+      <dt>Players</dt><dd>{{ s.players|default(0) }}</dd>
+      <dt>Highest power</dt><dd>{{ s.power|default(0)|fmt }}</dd>
+      <dt>Merits</dt><dd>{% if s.has_export is defined and not s.has_export %}<span class="faint">no export</span>{% else %}{{ s.merits|default(0)|fmt }}{% endif %}</dd>
+      <dt>Kills</dt><dd>{{ s.kills|default(0)|fmt }}</dd>
+      <dt>Deads</dt><dd>{{ s.deads|default(0)|fmt }}</dd>
+      <dt>Mana gathered</dt><dd>{{ s.mana|default(0)|fmt }}</dd>
+    </dl>
+  </div>
+  {% endfor %}{% endfor %}
+</div>
+
+<div class="grid cols-2" data-enter="4">
+  {% for side, name in [(us, 'Our'), (them, 'Their')] %}
+  <section class="panel {% if name == 'Their' %}enemy-panel{% endif %}">
+    <div class="panel-head"><h2>{{ name }} top merits</h2><span class="faint">{{ side.tags|join(' · ') }}</span></div>
+    {{ top_list(side.top_merits, season, 'No merits export for these servers yet.') }}
+    <div class="panel-head" style="margin-top:20px"><h2>{{ name }} top kills</h2></div>
+    {{ top_list(side.top_kills, season, info.error or 'No kills yet.') }}
+  </section>
+  {% endfor %}
+</div>
+{% endif %}
+{{ window_script() }}
+{% endblock %}

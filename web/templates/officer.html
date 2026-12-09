@@ -1,30 +1,35 @@
 {% extends "base.html" %}
-{% from "_macros.html" import rank_cell, player_cell %}
+{% from "_macros.html" import top_list, rank_cell, player_cell %}
 {% block title %}Officer checks{% endblock %}
 {% block content %}
-<div class="head"><div><h1>Officer checks</h1>
-  <p>Activity and season checks from the bot (updated every 2 minutes), plus who is behind in NVR this season.</p></div></div>
+<section class="hero" data-enter>
+  <div>
+    <div class="eyebrow">Officers only</div>
+    <h1>Officer checks</h1>
+    <p>Activity and season checks from the bot (updated every 2 minutes), plus who is behind in NVR this season.</p>
+  </div>
+</section>
 
-<div class="grid" style="grid-template-columns: 320px 1fr; align-items:start; margin-bottom:16px">
-  <nav class="card boardlist" aria-label="Checks" style="position:static">
+<div class="grid mb" style="grid-template-columns: 320px 1fr; align-items:start" data-enter="2">
+  <nav class="panel checklist" aria-label="Checks">
     <h3>Checks</h3>
-    {% if checks is none %}<p class="muted" style="padding:0 8px">The bot hasn't copied its checks yet. They appear within a few minutes of the bot restarting.</p>
+    {% if checks is none %}<p class="muted">The bot hasn't copied its checks yet. They appear within a few minutes of the bot restarting.</p>
     {% else %}
     {% for c in checks %}
       <a href="?season={{ season }}&check={{ c.event_id }}" {% if selected and selected.event.event_id == c.event_id %}aria-current="page"{% endif %}>
-        #{{ c.event_id }} {{ c.title }}<br><small class="faint">{{ 'Season' if c.kind == 'season' else 'Activity' }} · {{ c.answered }}/{{ c.sent }} answered{% if c.closed %} · closed{% endif %}</small>
+        #{{ c.event_id }} {{ c.title }}<small>{{ 'Season' if c.kind == 'season' else 'Activity' }} · {{ c.answered }}/{{ c.sent }} answered{% if c.closed %} · closed{% endif %}</small>
       </a>
-    {% else %}<p class="muted" style="padding:0 8px">No checks yet. Start one in Discord with <code>!activitycheck</code>.</p>{% endfor %}
+    {% else %}<p class="muted">No checks yet. Start one in Discord with <code>!activitycheck</code>.</p>{% endfor %}
     {% endif %}
   </nav>
-  <section class="card">
+  <section class="panel lit">
     {% if selected %}{% set e = selected.event %}
-    <div class="card-head"><h2>#{{ e.event_id }} {{ e.title }}</h2><span class="faint">{{ e.role_name }} · {{ (e.created_at or '')[:10] }}{% if e.closed %} · closed{% endif %}</span></div>
+    <div class="panel-head"><h2>#{{ e.event_id }} {{ e.title }}</h2><span class="faint">{{ e.role_name }} · {{ (e.created_at or '')[:10] }}{% if e.closed %} · closed{% endif %}</span></div>
     {% if e.description %}<p class="muted">{{ e.description }}</p>{% endif %}
-    <div class="grid" style="grid-template-columns: repeat({{ selected.groups|length }}, 1fr)">
+    <div class="answers" style="grid-template-columns: repeat({{ selected.groups|length }}, 1fr)">
       {% for status, label, people in selected.groups %}
-      <div>
-        <div class="kpi" style="padding:0 0 8px"><div class="label">{{ label }}</div><div class="value">{{ people|length }}</div></div>
+      <div class="col">
+        <h3>{{ label }} <b>{{ people|length }}</b></h3>
         <ul class="names">{% for p in people %}<li>{{ p.user_name or p.user_id }}</li>{% endfor %}</ul>
       </div>
       {% endfor %}
@@ -33,35 +38,33 @@
   </section>
 </div>
 
-<div class="grid three">
-  <section class="card">
-    <div class="card-head"><h2>{% if behind.requirement %}Below the dead requirement{% else %}Lowest deads this season{% endif %}</h2></div>
+<div class="grid cols-3" data-enter="3">
+  <section class="panel">
+    <div class="panel-head"><h2>{% if behind.requirement %}Below the dead requirement{% else %}Lowest deads{% endif %}</h2></div>
     {% if behind.error %}<p class="muted">{{ behind.error }}</p>{% else %}
-    <table class="compact"><tbody>
-      {% for e in behind.deads %}<tr>{{ rank_cell(loop.index) }}{{ player_cell(e, season) }}<td class="num">{{ e.value|fmt }}{% if e.required %} <span class="rk">{{ e.pct|round|int }}% of {{ e.required|fmt }}</span>{% endif %}</td></tr>
+    <table><tbody>
+      {% for e in behind.deads %}<tr>{{ rank_cell(loop.index) }}{{ player_cell(e, season) }}<td class="n">{{ e.value|fmt }}{% if e.required %}<span class="rk">{{ e.pct|round|int }}% of {{ e.required|fmt }}</span>{% endif %}</td></tr>
       {% else %}<tr><td class="muted">Nobody is behind.</td></tr>{% endfor %}
     </tbody></table>
-    {% if not behind.requirement %}<p class="fineprint">No dead requirement is set this season, so this lists the lowest deads (NVR, 50M+).</p>{% endif %}
+    {% if not behind.requirement %}<p class="fine">No dead requirement is set this season, so this lists the lowest deads (NVR, 50M+).</p>{% endif %}
     {% endif %}
   </section>
-  <section class="card">
-    <div class="card-head"><h2>Lowest merits this season</h2></div>
+  <section class="panel">
+    <div class="panel-head"><h2>Lowest merits</h2></div>
     {% if behind.merits_error %}<p class="muted">{{ behind.merits_error }}</p>{% else %}
-    <table class="compact"><tbody>
-      {% for e in behind.merits %}<tr>{{ rank_cell(loop.index) }}{{ player_cell(e, season) }}<td class="num">{{ e.value|fmt }}</td></tr>{% endfor %}
-    </tbody></table>
-    <p class="fineprint">NVR, 50M+ highest power, from the merits export.</p>{% endif %}
+    {{ top_list(behind.merits, season, 'Nobody yet.') }}
+    <p class="fine">NVR, 50M+ highest power, from the merits export.</p>{% endif %}
   </section>
-  <section class="card">
-    <div class="card-head"><h2>Never answer checks</h2></div>
-    <table class="compact">
+  <section class="panel">
+    <div class="panel-head"><h2>Never answer checks</h2></div>
+    <table>
       <thead><tr><th>Member</th><th class="num">Checks</th><th class="num">DMs closed</th></tr></thead>
       <tbody>
-      {% for p in silent %}<tr><td>{{ p.user_name or p.user_id }}</td><td class="num">{{ p.sent }}</td><td class="num">{{ p.dm_failed }}</td></tr>
+      {% for p in silent %}<tr><td>{{ p.user_name or p.user_id }}</td><td class="n">{{ p.sent }}</td><td class="n dim">{{ p.dm_failed }}</td></tr>
       {% else %}<tr><td class="muted" colspan="3">Nobody, everyone answered at least once.</td></tr>{% endfor %}
       </tbody>
     </table>
-    <p class="fineprint">Got 3 or more checks and never answered one (same as <code>!neverresponds</code>).</p>
+    <p class="fine">Got 3 or more checks and never answered one (same as <code>!neverresponds</code>).</p>
   </section>
 </div>
 {% endblock %}

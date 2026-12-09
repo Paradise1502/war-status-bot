@@ -107,13 +107,14 @@ def page(request, name, user, active, **ctx):
 
 
 async def season_context(request):
-    season = data.pick_season(request.query_params.get("season"))
+    season_list = await data.seasons()
+    season = data.pick_season(request.query_params.get("season"), season_list)
     window = data.window_from_form(request.query_params.get("window"),
                                    request.query_params.get("from"),
                                    request.query_params.get("to"))
     return {
         "season": season,
-        "seasons": await data.seasons(),
+        "seasons": season_list,
         "window": window,
         "window_choice": request.query_params.get("window") or "season",
         "window_choices": data.WINDOW_CHOICES,
@@ -225,7 +226,8 @@ async def overview_page(request: Request):
     if cfg["start"] and cfg["end"]:
         total_days = (cfg["end"] - cfg["start"]).days + 1
         day = min(max((today - cfg["start"]).days + 1, 0), total_days)
-    return page(request, "overview.html", user, "overview", info=info,
+    zones = await insights.matchups(ctx["season"], "season")
+    return page(request, "overview.html", user, "overview", info=info, zones=zones,
                 day=day, total_days=total_days, **ctx)
 
 
@@ -259,8 +261,7 @@ async def leaderboards_page(request: Request):
 
     shown = result.get("entries", [])[:limit]
     top_value = max((e["value"] for e in shown), default=0) or 1
-    active = "troops" if board["group"] == "Troop merits" else "leaderboards"
-    return page(request, "leaderboards.html", user, active,
+    return page(request, "leaderboards.html", user, "leaderboards",
                 board=board, groups=boards.groups(), result=result, shown=shown,
                 top_value=top_value, server=server, servers=servers, top=top, limit=limit,
                 **ctx)
@@ -279,6 +280,9 @@ async def progress_page(request: Request):
         ids_text = linked or ""
     ids = data.parse_ids(ids_text)
     result = await data.progress(ctx["season"], ctx["window"], ids) if ids else None
+    if result:
+        for p in result["players"]:
+            p["team"] = insights.team_of(p["id"])
 
     if q.get("format") == "csv" and result:
         header = ["lord_id", "name", "alliance", "server", "highest_power", "power_change"]
@@ -319,16 +323,22 @@ async def player_page(request: Request, lord_id: str):
     chart_list = []
     if info.get("found"):
         hist = info["scan_history"]
-        for key, label, _ in insights.SCAN_HISTORY:
-            chart_list.append((label, charts.line_chart([(r["date"], r[key]) for r in hist], label=label)))
+        for i, (key, label, _) in enumerate(insights.SCAN_HISTORY):
+            # The first chart spans two columns on the page, so it is drawn twice as wide
+            chart_list.append((label, charts.line_chart([(r["date"], r[key]) for r in hist], label=label,
+                                                        width=750 if i == 0 else 360)))
         mh = info["merits_history"]
         chart_list.append(("Merits (export)", charts.line_chart(
             [(r["date"], r["merits"]) for r in mh], label="Merits", color="#e0702e")))
         chart_list.append(("Mana used (healing)", charts.line_chart(
             [(r["date"], r["heal_mana"]) for r in mh], label="Mana used", color="#e0702e")))
     linked = await auth.linked_lord_id(user["user_id"])
+    elsewhere = []
+    if not info.get("found") and lord_id:
+        have = await insights.player_seasons(lord_id)
+        elsewhere = [s for s in ctx["seasons"] if s["key"] in have]
     return page(request, "player.html", user, "me" if linked == lord_id else "player",
-                info=info, charts=chart_list, **ctx)
+                info=info, charts=chart_list, elsewhere=elsewhere, **ctx)
 
 
 @app.get("/teams", response_class=HTMLResponse)
@@ -348,14 +358,28 @@ async def teams_page(request: Request):
     return page(request, "teams.html", user, "teams", info=info, **ctx)
 
 
-@app.get("/matchups", response_class=HTMLResponse)
-async def matchups_page(request: Request):
+@app.get("/zones", response_class=HTMLResponse)
+async def zones_page(request: Request):
     user = await current_user(request)
     if not user:
         return to_login()
     ctx = await season_context(request)
     info = await insights.matchups(ctx["season"], ctx["window"])
-    return page(request, "matchups.html", user, "matchups", info=info, **ctx)
+    try:
+        zone_index = int(request.query_params.get("zone", "0"))
+    except ValueError:
+        zone_index = 0
+    if not 0 <= zone_index < len(info["zones"]):
+        zone_index = 0
+    zone = info["zones"][zone_index] if info["zones"] else None
+    return page(request, "zones.html", user, "zones", info=info, zone=zone,
+                zone_index=zone_index, **ctx)
+
+
+@app.get("/matchups")
+async def matchups_page(request: Request):
+    # Old address, kept for bookmarks
+    return RedirectResponse(f"/zones?{request.url.query}", status_code=303)
 
 
 def forbidden(request, user):

@@ -1,76 +1,126 @@
 {% extends "base.html" %}
-{% from "_macros.html" import season_window, window_script %}
+{% from "_macros.html" import icon, season_window, window_script %}
 {% block title %}Progress{% endblock %}
+
+{% macro gain_tile(label, value, rank, of, extra='') %}
+<div class="panel gain">
+  <div class="label">{{ label }}</div>
+  <div class="value" {% if value is not none %}data-count title="{{ value|full }}"{% endif %}>{{ value|fmt if value is not none else '–' }}</div>
+  <div class="foot">
+    <span>{{ extra }}</span>
+    {% if rank %}<span><span class="rankpill {% if rank <= 10 %}top{% endif %}">#{{ rank }}</span><span class="rk">of {{ of }}</span></span>{% endif %}
+  </div>
+  <div class="pct">{% if rank and of %}<i style="width: {{ (100 * (of - rank + 1) / of)|round(1) }}%"></i>{% endif %}</div>
+</div>
+{% endmacro %}
+
 {% block content %}
-<div class="head">
+<section class="hero" data-enter>
   <div>
+    <div class="eyebrow">{% if result and result.players|length == 1 %}One player{% elif result %}{{ result.players|length }} players head to head{% else %}Compare players{% endif %}</div>
     <h1>Progress</h1>
-    <p>Enter up to {{ max_ids }} lord IDs to compare their gains side by side.{% if linked %} Your linked account ({{ linked }}) is filled in by default.{% else %} Tip: use <code>!link &lt;lord ID&gt;</code> in Discord and your own account opens here automatically.{% endif %}</p>
+    <p>Enter one lord ID for a player card, or up to {{ max_ids }} to put them head to head.{% if linked %} Your linked account ({{ linked }}) is filled in for you.{% else %} Type <code>!link &lt;lord ID&gt;</code> in Discord and your own account opens here by itself.{% endif %}</p>
   </div>
   {% if result and result.players %}
-  <a class="btn ghost" href="{{ request.url.include_query_params(format='csv') }}">Download CSV</a>
+  <div class="hero-side"><a class="btn ghost" href="{{ request.url.include_query_params(format='csv') }}">{{ icon('download') }}Download CSV</a></div>
   {% endif %}
-</div>
+</section>
 
-<form class="filters" method="get">
-  <label style="flex:1;min-width:320px">Lord IDs
-    <textarea name="ids" rows="1" placeholder="e.g. 10794959, 4446697" spellcheck="false" autocomplete="off">{{ ids_text }}</textarea>
+<form class="panel filters mb" method="get" data-enter="2">
+  <label style="flex:1;min-width:300px">Lord IDs
+    <input type="text" name="ids" value="{{ ids_text }}" placeholder="e.g. 10794959, 4446697" spellcheck="false" autocomplete="off">
   </label>
   {{ season_window(seasons, season, window_choices, window_choice, date_from, date_to) }}
   <button class="btn" type="submit">Show progress</button>
 </form>
 
-{% if request.query_params.get("nolink") %}<div class="notice">Your Discord account isn't linked to a lord ID yet. Type <code>!link &lt;your lord ID&gt;</code> in Discord, then "My page" opens your own stats.</div>{% endif %}
+{% if request.query_params.get("nolink") %}<div class="notice">Your Discord account isn't linked to a lord ID yet. Type <code>!link &lt;your lord ID&gt;</code> in Discord, then My page opens your own stats.</div>{% endif %}
 {% if not ids %}
 <div class="notice">Enter one or more lord IDs above, separated by spaces or commas.</div>
 {% elif result %}
   {% if result.scan_error %}<div class="notice">Scans: {{ result.scan_error }}</div>{% endif %}
   {% set players = result.players %}
-  <div class="card" style="padding:6px 8px; overflow-x:auto">
-    <table class="progress-table">
-      <thead>
-        <tr>
-          <th>Stat</th>
-          {% for p in players %}
-          <th class="player-col">
-            {% if p.found %}<a href="/player/{{ p.id }}?season={{ season }}" style="text-transform:none;letter-spacing:0;font-size:13px">{% if p.alliance %}<span class="tag">{{ p.alliance }}</span>{% endif %}{{ p.name }}</a><br>{% endif %}
-            {{ p.id }}{% if p.server %} · {{ p.server|server }}{% endif %}
-          </th>
-          {% endfor %}
-        </tr>
-      </thead>
+
+  {% if players|length == 1 %}{% set p = players[0] %}
+  <div class="pcard" data-enter="3">
+    <div class="panel lit ident">
+      <div class="shield {% if p.team == 'Moon' %}moon{% endif %}"><span>{{ (p.alliance or p.name or '?')[:4] }}</span></div>
+      {% if p.found %}<a class="pname" href="/player/{{ p.id }}?season={{ season }}">{{ p.name }}</a>{% else %}<div class="pname">{{ p.id }}</div>{% endif %}
+      <div class="meta">{{ p.id }}{% if p.server %} · {{ p.server|server }}{% endif %}</div>
+      <div class="chips">
+        {% if p.alliance %}<span class="chip">{{ p.alliance }}</span>{% endif %}
+        {% if p.team %}<span class="chip {% if p.team == 'Moon' %}moon{% endif %}">Team {{ p.team }}</span>{% endif %}
+        {% if not p.found %}<span class="chip dim">Not found this season</span>{% endif %}
+      </div>
+      {% if p.power is defined %}
+      <div class="power"><b data-count>{{ p.power|fmt }}</b><small>Highest power</small>
+        {% if p.power_change is defined %}<div class="{% if p.power_change > 0 %}pos{% elif p.power_change < 0 %}neg{% else %}faint{% endif %}" style="margin-top:6px">{{ p.power_change|signed }} this window</div>{% endif %}
+      </div>
+      {% endif %}
+      {% if p.found %}<a class="btn ghost" style="margin-top:18px;width:100%" href="/player/{{ p.id }}?season={{ season }}">Full player page</a>{% endif %}
+    </div>
+    <div>
+      <div class="section-title"><h2>Scans</h2><span class="faint">{{ result.scan_label or result.scan_error or '' }}</span></div>
+      <div class="gains five mb">
+        {% for key, label, _ in scan_rows %}
+          {{ gain_tile(label, p.scan[key] if key in p.scan else none, p.scan_rank[key], p.scan_of, p.scan[key]|dollars if key == 'mana' and key in p.scan else '') }}
+        {% endfor %}
+      </div>
+      <div class="section-title"><h2>Merits export</h2><span class="faint">{{ result.merits_label or '' }}</span></div>
+      <div class="gains">
+        {% for key, label, _ in merit_rows %}
+          {{ gain_tile(label, p.merits[key] if key in p.merits else none, p.merits_rank[key], p.merits_of, p.merits[key]|dollars if key == 'heal_mana' and key in p.merits else '') }}
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+  <p class="fine">#rank is within the player's own server. The bar shows how many players they beat. Merits ranks count players with 50M+ highest power.</p>
+
+  {% else %}
+  {% macro row(label, values, dollars=False) %}
+    {% set best = values|reject('none')|max if values|reject('none')|list else none %}
+    <tr><td class="stat">{{ label }}</td>
+      {% for v in values %}
+      <td class="n {% if v is not none and best and v == best %}best{% endif %}" {% if v is not none %}title="{{ v|full }}"{% endif %}>
+        {{ v|fmt if v is not none else '–' }}{% if dollars and v is not none %} <span class="rk">{{ v|dollars }}</span>{% endif %}
+        <div class="cellbar">{% if v is not none and best %}<i style="width: {{ (100 * v / best)|round(1) }}%"></i>{% endif %}</div>
+      </td>
+      {% endfor %}
+    </tr>
+  {% endmacro %}
+  <div class="panel h2h" data-enter="3" style="overflow-x:auto">
+    <table>
+      <thead><tr>
+        <th>Stat</th>
+        {% for p in players %}
+        <th class="pcol">
+          {% if p.found %}<a href="/player/{{ p.id }}?season={{ season }}">{{ p.name }}</a>{% endif %}
+          {% if p.alliance %}<span class="tag">{{ p.alliance }}</span> {% endif %}{{ p.id }}
+        </th>
+        {% endfor %}
+      </tr></thead>
       <tbody>
         <tr class="section"><td colspan="{{ players|length + 1 }}">Scans{% if result.scan_label %} · {{ result.scan_label }}{% endif %}</td></tr>
-        <tr><td class="stat">Highest power</td>
-          {% for p in players %}<td class="num" title="{{ p.power|full if p.power is defined else '' }}">{{ p.power|fmt if p.power is defined else '–' }}</td>{% endfor %}</tr>
-        <tr><td class="stat">Power change</td>
-          {% for p in players %}<td class="num {% if p.power_change is defined and p.power_change > 0 %}pos{% elif p.power_change is defined and p.power_change < 0 %}neg{% endif %}">{{ p.power_change|signed if p.power_change is defined else '–' }}</td>{% endfor %}</tr>
+        {{ row('Highest power', players|map(attribute='power')|map('default', none)|list) }}
+        {{ row('Power change', players|map(attribute='power_change')|map('default', none)|list) }}
         {% for key, label, _ in scan_rows %}
-        <tr><td class="stat">{{ label }}</td>
-          {% for p in players %}
-          <td class="num" title="{{ p.scan[key]|full if key in p.scan else '' }}">
-            {% if key in p.scan %}{{ p.scan[key]|fmt }}{% if key == 'mana' %} <span class="rk">{{ p.scan[key]|dollars }}</span>{% endif %}{% if p.scan_rank[key] %}<span class="rk">#{{ p.scan_rank[key] }}</span>{% endif %}{% else %}–{% endif %}
-          </td>
-          {% endfor %}
-        </tr>
+          {% set vals = [] %}{% for p in players %}{% set _ = vals.append(p.scan[key] if key in p.scan else none) %}{% endfor %}
+          {{ row(label, vals, key == 'mana') }}
         {% endfor %}
         <tr class="section"><td colspan="{{ players|length + 1 }}">Merits export{% if result.merits_label %} · {{ result.merits_label }}{% endif %}</td></tr>
         {% for key, label, _ in merit_rows %}
-        <tr><td class="stat">{{ label }}</td>
-          {% for p in players %}
-          <td class="num" title="{{ p.merits[key]|full if key in p.merits else '' }}">
-            {% if key in p.merits %}{{ p.merits[key]|fmt }}{% if key == 'heal_mana' %} <span class="rk">{{ p.merits[key]|dollars }}</span>{% endif %}{% if p.merits_rank[key] %}<span class="rk">#{{ p.merits_rank[key] }}</span>{% endif %}{% else %}–{% endif %}
-          </td>
-          {% endfor %}
-        </tr>
+          {% set vals = [] %}{% for p in players %}{% set _ = vals.append(p.merits[key] if key in p.merits else none) %}{% endfor %}
+          {{ row(label, vals, key == 'heal_mana') }}
         {% endfor %}
       </tbody>
     </table>
   </div>
+  <p class="fine">▲ marks the best value in each row. Bars compare each player to that best.</p>
+  {% endif %}
+
   {% for p in players if p.notes %}
-  <p class="fineprint">{{ p.id }}{% if p.name %} ({{ p.name }}){% endif %}: {{ p.notes|join(' ') }}</p>
+  <p class="fine">{{ p.id }}{% if p.name %} ({{ p.name }}){% endif %}: {{ p.notes|join(' ') }}</p>
   {% endfor %}
-  <p class="fineprint">#rank is within the player's own server. Merits ranks count players with 50M+ highest power.</p>
 {% endif %}
 {{ window_script() }}
 {% endblock %}

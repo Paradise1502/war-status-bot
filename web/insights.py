@@ -234,11 +234,58 @@ async def matchups(season, window):
             return {"servers": [{"id": s, **per_server.get(s, {})} for s in servers], **total}
 
         names = ["Zone 2", "Zone 3", "Final zone"] if len(cfg["matchups"]) == 3 else []
+        scan_gains = (lb.materialize_gains(win["latest"], win["prev"], id_col="lord_id")
+                      if "error" not in win else None)
         for i, (ours, theirs) in enumerate(cfg["matchups"]):
-            out["zones"].append({"name": names[i] if i < len(names) else f"Matchup {i + 1}",
-                                 "ours": side(ours), "theirs": side(theirs)})
+            zone = {"name": names[i] if i < len(names) else f"Matchup {i + 1}",
+                    "ours": side(ours), "theirs": side(theirs)}
+            for key, servers in (("ours", ours), ("theirs", theirs)):
+                zone[key]["top_merits"] = await _top_merits(servers, season, window)
+                zone[key]["top_kills"] = _top_scan(scan_gains, servers, "units_killed")
+                zone[key]["tags"] = [lb.SERVER_NAMES.get(s, s) for s in servers]
+            out["zones"].append(zone)
         return out
     return await data.cached(("matchups", season, window), load)
+
+
+async def _top_merits(servers, season, window, limit=5):
+    """Top merits across a side's servers (50M+ highest power), from their exports."""
+    table, _, _ = await data.merits_stack(list(servers), season, window)
+    if table is None:
+        return []
+    entries, _ = lb.rank_table(
+        table, "Total Merits", id_col=ID_COLUMN_MERITS, name_col="Character Name",
+        alliance_col="Tag", power_col="Historical Highest Power", server_col=None,
+        min_power=MIN_POWER, limit=limit, extra_cols={"server": "Server"})
+    return entries
+
+
+def _top_scan(gains, servers, column, limit=5):
+    """Top scan gains among players whose home server is one of servers."""
+    if not gains:
+        return []
+    headers = [str(h) for h in gains[0]]
+    c_srv = lb.find_col(headers, "home_server")
+    if not c_srv:
+        return []
+    idx = headers.index(c_srv)
+    wanted = {str(s) for s in servers}
+    table = [gains[0]] + [r for r in gains[1:] if idx < len(r) and _digits(r[idx]) in wanted]
+    entries, _ = lb.rank_table(table, column, min_power=MIN_POWER, limit=limit,
+                               drop_zero=True, extra_cols={"server": "home_server"})
+    return entries
+
+
+async def player_seasons(lord_id):
+    """Season keys where a lord ID appears in a scan or a merits export, newest first."""
+    async with db.pool().acquire() as conn:
+        rows = await conn.fetch("SELECT DISTINCT season FROM scans WHERE lord_id = $1", str(lord_id))
+    found = set()
+    for r in rows:
+        key = r["season"].split("_s")[0]
+        if key in data.SEASON_CONFIG:
+            found.add(key)
+    return found
 
 
 # ---------------------------------------------------------------------------

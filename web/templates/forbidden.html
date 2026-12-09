@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Not allowed{% endblock %}
 {% block content %}
-<div class="head"><div><h1>Not allowed</h1><p>This page is only for {{ 'the admin' if request.url.path.startswith('/admin') else 'officers' }}.</p></div></div>
+<section class="hero" data-enter><div><div class="eyebrow">Locked</div><h1>Not allowed</h1><p>This page is only for {{ 'the admin' if request.url.path.startswith('/admin') else 'officers' }}.</p></div></section>
 <a class="btn ghost" href="/">Back to the overview</a>
 {% endblock %}
