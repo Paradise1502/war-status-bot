@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import icon, season_window, rank_cell, player_cell, row_class %}
+{% from "_macros.html" import icon, season_window, rank_cell, player_cell, row_class, ingame_tag %}
 {% block title %}{{ board.title }}{% endblock %}
 {% block content %}
 <section class="hero" data-enter>
@@ -59,9 +59,9 @@
       {% for i in [1, 0, 2] %}{% set e = shown[i] %}
       <a class="panel place p{{ i + 1 }} {% if i == 0 %}lit{% endif %} {{ row_class(e, me_id, mark_home) }}" href="/player/{{ e.lord_id }}?season={{ season }}">
         <span class="medal m{{ i + 1 }}">{{ i + 1 }}</span>
-        <span class="name">{{ e.name }}{% if me_id and e.lord_id|string == me_id %}<span class="you">You</span>{% endif %}</span>
+        <span class="name">{{ ingame_tag(e) }}{{ e.name }}{% if me_id and e.lord_id|string == me_id %}<span class="you">You</span>{% endif %}</span>
         <div class="val" title="{{ e.value|full }}">{{ e.value|fmt }}</div>
-        <small>{% if e.server %}<b class="srv">{{ e.server|server }}</b> · {% elif e.alliance %}<b class="srv">{{ e.alliance }}</b> · {% endif %}{{ e.power|fmt }} power</small>
+        <small>{{ e.power|fmt }} power{% if e.server %} · {{ e.server|server }}{% endif %}</small>
       </a>
       {% endfor %}
     </div>
