@@ -611,3 +611,50 @@ body.loading main { opacity: .55; transition: opacity .2s; pointer-events: none;
 .result-top li a { flex: 1; color: var(--text); }
 .result-top li b { font-family: var(--num); }
 .result-empty { margin: 0; padding-top: 8px; border-top: 1px solid var(--line); font-size: 13px; }
+
+/* Player page: recent gains, rank gaps, my zones, last season, daily bars */
+.gain .recent { display: flex; gap: 22px; margin-top: 10px; padding-top: 9px; border-top: 1px solid rgba(217,174,90,.08); font-size: 11px; color: var(--faint); }
+.gain .recent span { display: flex; flex-direction: column; gap: 2px; white-space: nowrap; }
+.gain .recent b { font-family: var(--num); font-size: 14px; font-weight: 600; color: var(--good); }
+.rank-row .t .gap { display: block; font-size: 11px; color: var(--faint); margin-top: 2px; }
+.rank-row .t .gap.lead { color: var(--good); }
+.zone-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+.myzone { padding: 18px 20px; }
+.myzone.live { box-shadow: inset 0 2px 0 var(--ember); }
+.myzone.idle { opacity: .62; }
+.zc-head { display: flex; align-items: center; justify-content: space-between; }
+.zc-head h3 { margin: 0; }
+.badge-live { font-family: var(--mono); font-size: 10px; letter-spacing: .14em; text-transform: uppercase; color: var(--ink); background: var(--ember); padding: 2px 7px; border-radius: 2px; }
+.zc-dates { font-size: 12px; margin-top: 2px; }
+.zc-main { margin: 14px 0 12px; display: flex; align-items: baseline; gap: 10px; }
+.zc-main b { font-family: var(--num); font-size: 30px; font-weight: 600; color: var(--gold-hi); line-height: 1; }
+.zc-main small { color: var(--muted); font-size: 12px; }
+.zc-main .rankpill { font-family: var(--num); font-weight: 700; color: var(--gold-hi); }
+.zc-main .rankpill.top { color: var(--ink); background: linear-gradient(180deg, var(--gold-hi), var(--gold)); padding: 0 5px; border-radius: 2px; }
+.zc-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 18px; margin: 0; }
+.zc-stats div { display: flex; justify-content: space-between; border-bottom: 1px solid rgba(217,174,90,.07); padding-bottom: 5px; }
+.zc-stats dt { color: var(--faint); font-size: 12px; }
+.zc-stats dd { margin: 0; font-family: var(--num); font-weight: 600; font-size: 14px; }
+.zc-stats dd i { font-style: normal; color: var(--gold); font-size: 12px; margin-left: 4px; }
+.zc-wait { margin: 18px 0 4px; }
+.compare { padding: 8px 22px; }
+.cmp-row { display: grid; grid-template-columns: 190px 90px 20px 90px 64px 1fr; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid rgba(217,174,90,.07); }
+.cmp-row:last-child { border-bottom: 0; }
+.cmp-row .t { color: var(--muted); font-size: 13px; }
+.cmp-row .then { font-family: var(--num); color: var(--faint); text-align: right; }
+.cmp-row .arrow { color: var(--faint); text-align: center; }
+.cmp-row .now { font-family: var(--num); font-weight: 600; font-size: 16px; }
+.cmp-row .delta { font-family: var(--num); font-weight: 700; font-size: 13px; text-align: right; }
+.cmp-row .delta.up { color: var(--good); }
+.cmp-row .delta.down { color: var(--bad); }
+.cmp-bar { position: relative; height: 14px; }
+.cmp-bar i { position: absolute; left: 0; display: block; height: 5px; border-radius: 2px; transform-origin: left; animation: grow 1s var(--ease) both; }
+.cmp-bar i.then { top: 0; background: rgba(181,170,149,.35); }
+.cmp-bar i.now { bottom: 0; background: linear-gradient(90deg, var(--ember), var(--gold-hi)); }
+.chart .cbar { transform-box: fill-box; transform-origin: bottom; animation: rise-bar .7s var(--ease) both; }
+@keyframes rise-bar { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+@media (prefers-reduced-motion: reduce) { .chart .cbar, .cmp-bar i { animation: none; } }
+.gain:has(.recent) { display: flex; flex-direction: column; }
+.gain .recent { margin-top: auto; }
+.gain .foot + .recent { margin-top: auto; }
+.gain:has(.recent) .foot { margin-bottom: 10px; }

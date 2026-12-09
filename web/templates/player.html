@@ -12,6 +12,7 @@
     {{ season_select(seasons, season) }}
     <noscript><button class="btn" type="submit">Show</button></noscript>
     {% if info.found %}<a class="btn ghost" href="/progress?season={{ season }}&ids={{ info.id }}">{{ icon('progress') }}Progress for a window</a>{% endif %}
+    {% if extras %}<button class="btn" type="button" data-copy="{{ extras.discord }}">Copy for Discord</button>{% endif %}
   </form>
 </section>
 
@@ -27,6 +28,9 @@
 </div>
 {% else %}
 {% set sh = info.scan_history %}{% set mh = info.merits_history %}
+{% macro recent(key) %}{% set h = extras.headline|selectattr('key', 'equalto', key)|first %}{% if h and h.recent %}
+  <div class="recent"><span title="Since the data of {{ h.recent.last_from.strftime('%d %b') if h.recent.last_from else 'the season start' }}"><b>+{{ h.recent.last|fmt }}</b>last day</span><span><b>+{{ h.recent.week|fmt }}</b>last 7 days</span></div>
+{% endif %}{% endmacro %}
 <div class="pcard" data-enter="2">
   <div class="panel lit ident">
     <div class="shield {% if info.team == 'Moon' %}moon{% endif %}"><span>{{ (info.alliance or info.name or '?')[:4] }}</span></div>
@@ -44,18 +48,19 @@
     <div class="gains mb" style="grid-template-columns: repeat(4, 1fr)">
       <div class="panel gain"><div class="label">Mana gathered</div>
         <div class="value" {% if sh|length > 1 %}data-count{% endif %}>{% if sh|length > 1 %}{{ (sh[-1].mana - sh[0].mana)|fmt }}{% else %}–{% endif %}</div>
-        <div class="foot"><span>{% if sh|length > 1 %}{{ (sh[-1].mana - sh[0].mana)|dollars }} worth{% else %}Needs two scans{% endif %}</span></div></div>
+        <div class="foot"><span>{% if sh|length > 1 %}{{ (sh[-1].mana - sh[0].mana)|dollars }} worth{% else %}Needs two scans{% endif %}</span></div>{{ recent('mana') }}</div>
       <div class="panel gain"><div class="label">Mana used on healing</div>
         <div class="value" {% if mh %}data-count{% endif %}>{% if mh %}{{ mh[-1].heal_mana|fmt }}{% else %}–{% endif %}</div>
-        <div class="foot"><span>{% if mh %}{{ mh[-1].heal_mana|dollars }} worth{% else %}Needs a merits export{% endif %}</span></div></div>
+        <div class="foot"><span>{% if mh %}{{ mh[-1].heal_mana|dollars }} worth{% else %}Needs a merits export{% endif %}</span></div>{{ recent('heal_mana') }}</div>
       <div class="panel gain"><div class="label">Merits</div>
         <div class="value" {% if mh %}data-count{% endif %}>{% if mh %}{{ mh[-1].merits|fmt }}{% else %}–{% endif %}</div>
-        <div class="foot"><span>{% if mh %}{{ mh[-1].enemy|fmt }} from enemies{% endif %}</span></div></div>
+        <div class="foot"><span>{% if mh %}{{ mh[-1].enemy|fmt }} from enemies{% endif %}</span></div>{{ recent('merits') }}</div>
       <div class="panel gain"><div class="label">Deads this season</div>
         <div class="value" {% if sh|length > 1 %}data-count{% endif %}>{% if sh|length > 1 %}{{ (sh[-1].deads - sh[0].deads)|fmt }}{% else %}–{% endif %}</div>
         <div class="foot"><span>{% if info.dead_req %}Requirement {{ info.dead_req|fmt }}{% endif %}</span>
           {% if info.dead_req %}<span class="rankpill {% if (info.season_deads|default(0)) >= info.dead_req %}top{% endif %}">{{ ((info.season_deads|default(0)) / info.dead_req * 100)|round|int }}%</span>{% endif %}</div>
         {% if info.dead_req %}<div class="pct"><i style="width: {{ [100 * (info.season_deads|default(0)) / info.dead_req, 100]|min|round(1) }}%"></i></div>{% endif %}
+        {{ recent('deads') }}
       </div>
     </div>
     <section class="panel">
@@ -63,7 +68,7 @@
       <div class="rank-grid">
         {% for r in info.ranks %}
         <a class="rank-row" href="/leaderboards?season={{ season }}&board={{ r.board.key }}&server={{ info.server }}">
-          <span class="t">{{ r.board.title }}</span>
+          <span class="t">{{ r.board.title }}{% if r.gap %}<small class="gap" title="{{ r.gap|full }} behind {{ r.gap_name }}">{{ r.gap|fmt }} to pass #{{ r.rank - 1 }}</small>{% elif r.lead %}<small class="gap lead" title="{{ r.lead|full }} ahead of {{ r.lead_name }}">Leading by {{ r.lead|fmt }}</small>{% endif %}</span>
           <span class="v">{{ r.value|fmt }}</span>
           <span class="rankpill {% if r.rank <= 10 %}top{% endif %}">#{{ r.rank }}</span><span class="rk">of {{ r.of }}</span>
         </a>
@@ -86,10 +91,50 @@
 </div>
 {% endif %}
 
-<div class="section-title" data-enter="3"><h2>Over the season</h2><span class="faint">One point per daily scan or merits export</span></div>
+{% if extras and extras.zones %}
+<div class="section-title" data-enter="3"><h2>My zones</h2><span class="faint">What you did in each zone's own time frame · rank within {{ info.server|server }}</span></div>
+<div class="zone-cards mb" data-enter="3">
+  {% for z in extras.zones %}
+  <section class="panel myzone {% if z.live %}live{% endif %} {% if not z.stats %}idle{% endif %}">
+    <div class="zc-head"><h3>{{ z.name }}</h3>{% if z.live %}<span class="badge-live">Now</span>{% endif %}</div>
+    <div class="faint zc-dates">{{ z.label }}</div>
+    {% if z.stats %}
+    <div class="zc-main"><b>{{ z.stats.merits|fmt if z.stats.merits is not none else '–' }}</b><small>merits{% if z.ranks.merits %} · <span class="rankpill {% if z.ranks.merits <= 10 %}top{% endif %}">#{{ z.ranks.merits }}</span>{% endif %}</small></div>
+    <dl class="zc-stats">
+      <div><dt>Kills</dt><dd>{{ z.stats.kills|fmt if z.stats.kills is not none else '–' }}{% if z.ranks.kills %} <i>#{{ z.ranks.kills }}</i>{% endif %}</dd></div>
+      <div><dt>Deads</dt><dd>{{ z.stats.deads|fmt if z.stats.deads is not none else '–' }}</dd></div>
+      <div><dt>Healed</dt><dd>{{ z.stats.healed|fmt if z.stats.healed is not none else '–' }}</dd></div>
+      <div><dt>Mana gathered</dt><dd>{{ z.stats.mana|fmt if z.stats.mana is not none else '–' }}</dd></div>
+      <div><dt>Mana used</dt><dd>{{ z.stats.heal_mana|fmt if z.stats.heal_mana is not none else '–' }}</dd></div>
+    </dl>
+    {% else %}
+    <p class="muted zc-wait">{% if z.upcoming %}Starts {{ z.start.strftime('%d %b') if z.start else 'later' }}.{% else %}Zone dates not set.{% endif %}</p>
+    {% endif %}
+  </section>
+  {% endfor %}
+</div>
+{% endif %}
+
+{% if extras and extras.last_season %}{% set ls = extras.last_season %}
+<div class="section-title" data-enter="3"><h2>Compared with {{ ls.label }}</h2><span class="faint">Day {{ ls.day }} of this season against day {{ ls.day }} of {{ ls.label }}</span></div>
+<section class="panel compare mb" data-enter="3">
+  {% for r in ls.rows %}
+  <div class="cmp-row">
+    <span class="t">{{ r.label }}</span>
+    <span class="then">{{ r.then|fmt }}</span>
+    <span class="arrow">→</span>
+    <span class="now">{{ r.now|fmt }}</span>
+    {% if r.change is not none %}<span class="delta {% if r.change >= 0 %}up{% else %}down{% endif %}">{{ '+' if r.change >= 0 }}{{ r.change|round|int }}%</span>{% else %}<span></span>{% endif %}
+    <span class="cmp-bar"><i class="then" style="width: {{ (100 * r.then / ([r.then, r.now]|max or 1))|round(1) }}%"></i><i class="now" style="width: {{ (100 * r.now / ([r.then, r.now]|max or 1))|round(1) }}%"></i></span>
+  </div>
+  {% endfor %}
+</section>
+{% endif %}
+
+<div class="section-title" data-enter="3"><h2>Day by day</h2><span class="faint">What you gained each day · your best day is lit</span></div>
 <div class="grid cols-3" data-enter="3">
-  {% for label, svg in charts %}
-  <section class="panel {% if loop.first %}chart-wide{% endif %}"><h3>{{ label }}</h3>{{ svg }}</section>
+  {% for label, kind, svg, wide in charts %}
+  <section class="panel {% if wide %}chart-wide{% endif %}"><h3>{{ label }}</h3>{{ svg }}</section>
   {% endfor %}
 </div>
 {% endif %}

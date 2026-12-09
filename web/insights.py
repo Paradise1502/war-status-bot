@@ -90,14 +90,147 @@ async def player(season, lord_id):
                 continue
             pos = next((i for i, e in enumerate(res["entries"], 1) if e["lord_id"] == lord), None)
             if pos:
-                out["ranks"].append({"board": b, "rank": pos, "of": res["total"],
-                                     "value": res["entries"][pos - 1]["value"]})
+                ents = res["entries"]
+                me = ents[pos - 1]["value"]
+                row = {"board": b, "rank": pos, "of": res["total"], "value": me}
+                # The gap to the player one place up, or the lead over the one below for #1
+                if pos > 1:
+                    row["gap"] = max(0, ents[pos - 2]["value"] - me)
+                    row["gap_name"] = ents[pos - 2]["name"]
+                elif len(ents) > 1:
+                    row["lead"] = max(0, me - ents[1]["value"])
+                    row["lead_name"] = ents[1]["name"]
+                out["ranks"].append(row)
 
         out["dead_req"] = dead_requirement(out.get("highest_power", 0)) if DEAD_REQUIREMENTS else None
         if out["dead_req"] and len(out["scan_history"]) >= 2:
             out["season_deads"] = max(0, out["scan_history"][-1]["deads"] - out["scan_history"][0]["deads"])
         return out
     return await data.cached(("player", season, str(lord_id)), load)
+
+
+# The numbers at the top of the player page: (key, label, source history, history key).
+# Scan stats are season totals, so a season's figure is last minus first; merits exports
+# are already counted from the season start.
+HEADLINE = [
+    ("mana", "Mana gathered", "scan_history", "mana"),
+    ("heal_mana", "Mana used on healing", "merits_history", "heal_mana"),
+    ("merits", "Merits", "merits_history", "merits"),
+    ("deads", "Deads", "scan_history", "deads"),
+    ("kills", "Kills", "scan_history", "kills"),
+]
+
+
+def _season_value(hist, key, source, upto=None):
+    """Season-to-date value from a history list, optionally only up to a date."""
+    rows = [r for r in hist if upto is None or r["date"] <= upto]
+    if not rows:
+        return None
+    if source == "merits_history":
+        return rows[-1][key]
+    return max(0, rows[-1][key] - hist[0][key]) if len(hist) > 1 else None
+
+
+def _recent(hist, key, source):
+    """Gain since the previous data point, and over the last 7 days."""
+    if len(hist) < 2 and not (source == "merits_history" and hist):
+        return {}
+    last = hist[-1]
+    out = {"since": last["date"]}
+    prev = hist[-2] if len(hist) > 1 else None
+    out["last"] = last[key] - prev[key] if prev else last[key]
+    out["last_from"] = prev["date"] if prev else None
+    week_ago = last["date"].toordinal() - 7
+    base = next((r for r in reversed(hist) if r["date"].toordinal() <= week_ago), None)
+    if base is None and source == "merits_history":
+        out["week"] = last[key]            # the export counts from the season start
+    else:
+        base = base or hist[0]
+        out["week"] = last[key] - base[key]
+    out["last"], out["week"] = max(0, out["last"]), max(0, out["week"])
+    return out
+
+
+def _daily(hist, key):
+    """[(date, gain since the previous point)] for bar charts."""
+    return [(b["date"], max(0, b[key] - a[key])) for a, b in zip(hist, hist[1:])]
+
+
+async def player_extras(season, lord_id, info):
+    """What sits around the player's numbers: recent gains, per-zone progress,
+    last season at the same point, and a summary to paste into Discord."""
+    async def load():
+        lord = str(lord_id)
+        out = {"headline": [], "zones": [], "last_season": None}
+        for key, label, src, hkey in HEADLINE:
+            hist = info[src]
+            out["headline"].append({"key": key, "label": label,
+                                    "value": _season_value(hist, hkey, src),
+                                    "recent": _recent(hist, hkey, src)})
+
+        # Per zone: the same numbers as the Progress page, in each zone's time frame
+        today = date.today()
+        for z in data.season_zones(season):
+            if not z["start"] or z["upcoming"]:
+                out["zones"].append({"name": z["name"], "label": z["label"], "upcoming": z["upcoming"], "start": z["start"],
+                                     "stats": None})
+                continue
+            prog = await data.progress(season, z["window"], [lord])
+            p = prog["players"][0] if prog["players"] else {}
+            stats = {
+                "merits": p.get("merits", {}).get("total"), "enemy": p.get("merits", {}).get("enemy"),
+                "kills": p.get("scan", {}).get("kills"), "deads": p.get("scan", {}).get("deads"),
+                "healed": p.get("scan", {}).get("healed"), "mana": p.get("scan", {}).get("mana"),
+                "heal_mana": p.get("merits", {}).get("heal_mana"),
+            }
+            ranks = {"merits": p.get("merits_rank", {}).get("total"), "kills": p.get("scan_rank", {}).get("kills")}
+            out["zones"].append({"name": z["name"], "label": z["label"], "upcoming": False,
+                                 "live": not z["end"] or z["end"] >= today, "stats": stats, "ranks": ranks,
+                                 "merits_of": p.get("merits_of"), "scan_of": p.get("scan_of")})
+
+        # Last season at the same point: the season before this one where the player has data,
+        # compared after the same number of days since each season's first scan.
+        keys = [s["key"] for s in await data.seasons()]
+        have = await player_seasons(lord)
+        earlier = [k for k in keys[keys.index(season) + 1:] if k in have] if season in keys else []
+        hist = info["scan_history"] or info["merits_history"]
+        if earlier and hist:
+            prev_key = earlier[0]
+            prev = await player(prev_key, lord)
+            day = (hist[-1]["date"] - hist[0]["date"]).days
+            rows = []
+            for key, label, src, hkey in HEADLINE:
+                ph = prev.get(src) or []
+                if not ph:
+                    continue
+                cutoff = date.fromordinal(ph[0]["date"].toordinal() + day)
+                then, now = _season_value(ph, hkey, src, upto=cutoff), _season_value(info[src], hkey, src)
+                if then is None or now is None:
+                    continue
+                rows.append({"label": label, "now": now, "then": then,
+                             "change": (now - then) / then * 100 if then else None})
+            if rows:
+                out["last_season"] = {"label": data.season_cfg(prev_key)["label"], "day": day + 1, "rows": rows}
+
+        out["discord"] = _discord_summary(season, info, out)
+        return out
+    return await data.cached(("player_extras", season, str(lord_id)), load)
+
+
+def _discord_summary(season, info, extras):
+    """Plain text for Discord: name, season, headline numbers and best ranks."""
+    fmt = lb.fmt
+    lines = [f"**{('[' + info['alliance'] + '] ') if info.get('alliance') else ''}{info['name']}**"
+             f" · {data.season_cfg(season)['label']} · {info['id']}"]
+    for h in extras["headline"]:
+        if h["value"] is None:
+            continue
+        extra = f" (+{fmt(h['recent']['week'])} in 7 days)" if h["recent"].get("week") else ""
+        lines.append(f"{h['label']}: {fmt(h['value'])}{extra}")
+    best = sorted(info["ranks"], key=lambda r: r["rank"])[:3]
+    if best:
+        lines.append("Best ranks: " + ", ".join(f"#{r['rank']} {r['board']['title']}" for r in best))
+    return "\n".join(lines)
 
 
 # ---------------------------------------------------------------------------

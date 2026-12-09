@@ -92,3 +92,36 @@ def duel_chart(rows, *, width=560, height=190, us="#f6d58c", them="#e5675a", lab
     return Markup(
         f'<svg class="chart" viewBox="0 0 {width} {height}" role="img" aria-label="{escape(label)}">'
         f'{"".join(grid)}{"".join(ticks)}{"".join(lines)}</svg>')
+
+
+def bar_chart(points, *, width=360, height=150, color="#e0702e", label="", highlight="#f6d58c"):
+    """points: list of (date, gain). One bar per day; the best day is lit. Returns SVG Markup."""
+    if not points:
+        return Markup('<p class="faint">Needs two days of data.</p>')
+    pad_l, pad_r, pad_t, pad_b = 58, 8, 10, 26
+    w, h = width - pad_l - pad_r, height - pad_t - pad_b
+    hi = max(v for _, v in points) or 1
+    n = len(points)
+    slot = w / n
+    bw = max(2.0, min(slot * 0.62, 26))
+    best = max(range(n), key=lambda i: points[i][1])
+    grid = []
+    for k in range(3):
+        v = hi * k / 2
+        gy = pad_t + h - v / hi * h
+        grid.append(f'<line x1="{pad_l}" x2="{pad_l + w}" y1="{gy:.1f}" y2="{gy:.1f}" stroke="#2e2920"/>'
+                    f'<text x="{pad_l - 8}" y="{gy + 4:.1f}" text-anchor="end">{escape(lb.fmt(int(v)))}</text>')
+    bars, ticks = [], []
+    for i, (d, v) in enumerate(points):
+        cx = pad_l + slot * (i + .5)
+        bh = max(1.5, v / hi * h) if v else 1.5
+        fill = highlight if i == best and v else color
+        bars.append(f'<rect class="cbar" x="{cx - bw / 2:.1f}" y="{pad_t + h - bh:.1f}" width="{bw:.1f}" '
+                    f'height="{bh:.1f}" rx="2" fill="{fill}" style="animation-delay:{min(i * .03, .6):.2f}s">'
+                    f'<title>{d:%d %b}: +{v:,}</title></rect>')
+    idxs = sorted({0, n - 1, (n - 1) // 2}) if n > 2 else list(range(n))
+    for i in idxs:
+        ticks.append(f'<text x="{pad_l + slot * (i + .5):.1f}" y="{height - 6}" text-anchor="middle">'
+                     f'{points[i][0].strftime("%d %b")}</text>')
+    return Markup(f'<svg class="chart" viewBox="0 0 {width} {height}" role="img" aria-label="{escape(label)}">'
+                  f'{"".join(grid)}{"".join(ticks)}{"".join(bars)}</svg>')
