@@ -14,6 +14,7 @@ def _env(name, default=None):
 # Database. WEB_DATABASE_URL is a read-only login (web/setup.sql); without it
 # the bot's DATABASE_URL is used, and every connection is still opened
 # read-only, so the website can never change bot data.
+WEB_DB_LOGIN = bool(_env("WEB_DATABASE_URL"))
 DATABASE_URL = _env("WEB_DATABASE_URL") or _env("DATABASE_URL")
 
 # Discord login (Developer Portal > your bot's application > OAuth2)

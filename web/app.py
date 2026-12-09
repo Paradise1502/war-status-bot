@@ -33,6 +33,9 @@ HERE = Path(__file__).parent
 
 @asynccontextmanager
 async def lifespan(app):
+    if not config.WEB_DB_LOGIN:
+        log.warning("WEB_DATABASE_URL is not set: the website uses the bot's own database "
+                    "login. Run web/setup.sql and set WEB_DATABASE_URL for a read-only login.")
     # Every connection starts read-only; auth._write opts in for its own tables.
     await db.init_pool_only(config.DATABASE_URL,
                             server_settings={"default_transaction_read_only": "on"})
@@ -137,7 +140,13 @@ templates.env.filters.update(fmt=fmt, full=full, signed=signed, ago=ago, recent=
 
 @app.middleware("http")
 async def security_headers(request: Request, call_next):
-    response = await call_next(request)
+    try:
+        response = await call_next(request)
+    except Exception:
+        # Without this, a crash is answered outside this middleware, without the
+        # headers below. The details stay in the log, never in the page.
+        log.exception("unhandled error on %s", request.url.path)
+        response = PlainTextResponse("Something went wrong. Try again in a minute.", status_code=500)
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Referrer-Policy"] = "same-origin"
@@ -263,6 +272,9 @@ async def auth_callback(request: Request, code: str = "", state: str = "", error
         response.delete_cookie(auth.STATE_COOKIE)
         return response
 
+    # A new login replaces this browser's old one: end the old session too, so a
+    # copied old cookie stops working now instead of after 7 days.
+    await auth.end_session(request.cookies.get(auth.SESSION_COOKIE))
     token = await auth.create_session(user, level)
     await auth.log_login(user, level, "allowed")
     response = RedirectResponse("/", status_code=303)
@@ -279,8 +291,21 @@ async def no_access(request: Request):
     })
 
 
+def cross_site(request):
+    """True when the browser says this request came from another website. Login
+    cookies are SameSite=Lax already; this also covers sibling subdomains."""
+    site = request.headers.get("sec-fetch-site")
+    if site:
+        return site not in ("same-origin", "none")
+    # Older browsers without Sec-Fetch-Site: compare the Origin header instead
+    origin = request.headers.get("origin")
+    return bool(origin) and origin != "null" and origin.rstrip("/") != config.BASE_URL
+
+
 @app.post("/logout")
 async def logout(request: Request):
+    if cross_site(request):
+        return RedirectResponse("/", status_code=303)
     await auth.end_session(request.cookies.get(auth.SESSION_COOKIE))
     return to_login()
 
@@ -533,7 +558,7 @@ async def admin_logout_all(request: Request):
     user = await current_user(request)
     if not user:
         return to_login()
-    if not auth.is_admin(user):
+    if not auth.is_admin(user) or cross_site(request):
         return RedirectResponse("/", status_code=303)
     log.warning("log out everyone, by %s (%s)", user["username"], user["user_id"])
     await auth.end_all_sessions()
