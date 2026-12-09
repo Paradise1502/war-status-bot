@@ -174,3 +174,77 @@ document.querySelectorAll("[data-window]").forEach(function (sel) {
 document.querySelectorAll("form[data-confirm]").forEach(function (f) {
   f.addEventListener("submit", function (e) { if (!confirm(f.dataset.confirm)) e.preventDefault(); });
 });
+/* Leaderboards switch in place: picking a board or a filter fetches the new page and
+   swaps only the [data-swap] area, so the page does not reload, the entrance animations
+   do not replay and the embers keep going. Hovering a board starts loading it early. */
+(function () {
+  var area = document.querySelector("[data-swap]");
+  if (!area || !window.fetch || !window.DOMParser || !history.pushState) return;
+  var pages = {}, order = [], seq = 0;
+  function get(url) {
+    if (!pages[url]) {
+      pages[url] = fetch(url, { credentials: "same-origin", headers: { "X-Requested-With": "swap" } })
+        .then(function (r) {
+          if (!r.ok || r.redirected) throw new Error("status " + r.status);
+          return r.text();
+        });
+      pages[url].catch(function () { delete pages[url]; });
+      order.push(url);
+      if (order.length > 40) delete pages[order.shift()];
+    }
+    return pages[url];
+  }
+  function go(url, push) {
+    var mine = ++seq;
+    document.body.classList.add("loading");
+    get(url).then(function (html) {
+      if (mine !== seq) return;
+      var doc = new DOMParser().parseFromString(html, "text/html"), next = doc.querySelector("[data-swap]");
+      if (!next) throw new Error("no swap area");
+      next.querySelectorAll("[data-enter]").forEach(function (el) { el.removeAttribute("data-enter"); });
+      area.innerHTML = next.innerHTML;
+      document.title = doc.title;
+      if (push) history.pushState({ swap: true }, "", url);
+      document.body.classList.remove("loading");
+    }).catch(function () { location.href = url; });
+  }
+  function formUrl(f) {
+    var params = new URLSearchParams();
+    new FormData(f).forEach(function (v, k) { if (v !== "") params.append(k, v); });
+    return (f.getAttribute("action") || location.pathname) + "?" + params.toString();
+  }
+  area.addEventListener("click", function (e) {
+    var a = e.target.closest("a[data-prefetch]");
+    if (!a || e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;
+    e.preventDefault();
+    go(a.href, true);
+  });
+  ["mouseover", "focusin"].forEach(function (type) {
+    area.addEventListener(type, function (e) {
+      var a = e.target.closest && e.target.closest("a[data-prefetch]");
+      if (a && !a.matches("[aria-current]")) get(a.href);
+    });
+  });
+  /* Filters: the live-form handler above is bound to the first form only, so the
+     swapped-in form is handled here (capture runs first and stops the full submit). */
+  area.addEventListener("change", function (e) {
+    var t = e.target, f = t.form;
+    if (!f || !f.matches("[data-live]")) return;
+    e.stopPropagation();
+    if (t.matches("[data-window]")) {
+      area.querySelectorAll("[data-custom]").forEach(function (el) { el.hidden = t.value !== "custom"; });
+      if (t.value === "custom") return;
+    }
+    if (t.tagName === "TEXTAREA" || t.type === "text" || t.type === "search") return;
+    if (t.type === "date" && !(f.querySelector("[name=from]") || {}).value) return;
+    go(formUrl(f), true);
+  }, true);
+  area.addEventListener("submit", function (e) {
+    var f = e.target;
+    if (!f.matches("[data-live]")) return;
+    e.preventDefault();
+    go(formUrl(f), true);
+  });
+  history.replaceState({ swap: true }, "", location.href);
+  addEventListener("popstate", function (e) { if (e.state && e.state.swap) go(location.href, false); });
+})();

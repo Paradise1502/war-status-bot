@@ -87,11 +87,18 @@ async def run(board, season, window, server, top=True, min_power=None):
     """
     Rank a board. Returns dict(entries, total, label, dates) or dict(error).
     entries holds every eligible player (the page shows the first N).
+    The finished ranking is cached, so switching back and forth between boards
+    does not rank the same table again.
     """
     min_power = board.get("min_power", DEFAULT_MIN_POWER) if min_power is None else min_power
     home = data.season_cfg(season)["home"]
     if board.get("single_server") and server == "all":
         server = home
+    return await data.cached(("board", board["key"], season, window, server, top, min_power),
+                             lambda: _rank(board, season, window, server, top, min_power))
+
+
+async def _rank(board, season, window, server, top, min_power):
 
     if board["source"] == "scan":
         win = await data.scan_window(season, window)

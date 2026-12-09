@@ -57,9 +57,12 @@ async def _warm_once():
     await data.movers(season)
     for zone in data.season_zones(season):
         await insights.zone_detail(season, zone)
-    home = data.season_servers(season)[0]
-    for board in boards.BOARDS:
-        await boards.run(board, season, window, home)
+    # Every board for every server (and all servers), so switching boards and
+    # servers on the leaderboard page is served from the cache.
+    for server in [*data.season_servers(season), "all"]:
+        for board in boards.BOARDS:
+            await boards.run(board, season, window, server)
+            await asyncio.sleep(0)
     await insights.teams(season, window)
 
 
