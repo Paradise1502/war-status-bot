@@ -142,9 +142,10 @@ async def security_headers(request: Request, call_next):
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Referrer-Policy"] = "same-origin"
     response.headers["X-Robots-Tag"] = "noindex, nofollow"
-    # Only this site's own scripts, Google Fonts and Discord avatars may load; no framing.
+    # Only this site's own script files (no inline scripts), Google Fonts and Discord
+    # avatars may load; no framing; forms may only post back to this site.
     response.headers["Content-Security-Policy"] = (
-        "default-src 'self'; script-src 'self' 'unsafe-inline'; "
+        "default-src 'self'; script-src 'self'; form-action 'self'; "
         "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
         "font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https://cdn.discordapp.com; "
         "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'")
@@ -486,6 +487,8 @@ async def matchups_page(request: Request):
 
 
 def forbidden(request, user):
+    log.warning("refused %s for %s (%s, level %s)", request.url.path, user["username"],
+                user["user_id"], user["level"])
     return page(request, "forbidden.html", user, "", season=data.pick_season(None))
 
 
@@ -532,6 +535,7 @@ async def admin_logout_all(request: Request):
         return to_login()
     if not auth.is_admin(user):
         return RedirectResponse("/", status_code=303)
+    log.warning("log out everyone, by %s (%s)", user["username"], user["user_id"])
     await auth.end_all_sessions()
     # Ends the admin's own session too: they log in again with Discord
     return to_login()
