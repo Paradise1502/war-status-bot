@@ -2,6 +2,7 @@
 {% from "_macros.html" import icon, season_window, rank_cell, player_cell, row_class, ingame_tag %}
 {% block title %}{{ board.title }}{% endblock %}
 {% block content %}
+<div data-swap>
 <section class="hero" data-enter>
   <div>
     <div class="eyebrow">{{ board.group }} · {{ server|server }}</div>
@@ -19,7 +20,7 @@
     <div class="bgroup {% if board.group == group %}open{% endif %}">
       <h3>{{ group }}</h3>
       {% for b in items %}
-      <a href="{{ request.url.include_query_params(board=b.key) }}" {% if b.key == board.key %}aria-current="page"{% endif %}>{{ b.title }}</a>
+      <a href="{{ request.url.include_query_params(board=b.key) }}" data-prefetch {% if b.key == board.key %}aria-current="page"{% endif %}>{{ b.title }}</a>
       {% endfor %}
     </div>
     {% endfor %}
@@ -91,5 +92,6 @@
     <p class="fine">{{ result.dates }}{% if board.note %} · {{ board.note }}{% endif %} · minimum {{ (board.min_power or 50000000)|fmt }} highest power</p>
     {% endif %}
   </div>
+</div>
 </div>
 {% endblock %}
