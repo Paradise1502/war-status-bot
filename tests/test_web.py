@@ -1,0 +1,90 @@
+"""
+Checks for the website's risky little rules: time windows, who may log in,
+the CSV formula guard and the shared cache. No database or Discord needed.
+
+Run from the repo root:  python -m unittest discover tests
+"""
+
+import asyncio
+import unittest
+from unittest import mock
+
+from web import app, auth, config, data
+
+
+class Windows(unittest.TestCase):
+    def test_one_spelling_per_window(self):
+        self.assertEqual(data.canonical_window("7d"), "7d")
+        self.assertEqual(data.canonical_window(" 7D "), "7d")
+        self.assertEqual(data.canonical_window("season"), "season")
+        self.assertEqual(data.canonical_window("2026-12-20..2026-12-18"), "2026-12-18..2026-12-20")
+
+    def test_junk_falls_back_to_season(self):
+        for junk in (None, "", "drop table", "9" * 40, "2026-13-40"):
+            self.assertEqual(data.clean_window(junk), "season", junk)
+
+    def test_custom_dates(self):
+        self.assertEqual(data.window_from_form("custom", "2026-12-18", "2026-12-24"), "2026-12-18..2026-12-24")
+        self.assertEqual(data.window_from_form("custom", "2026-12-18", ""), "2026-12-18")
+        self.assertEqual(data.window_from_form("custom", "", ""), "season")
+
+
+class Ids(unittest.TestCase):
+    def test_parse_ids(self):
+        self.assertEqual(data.parse_ids("10794959, 4446697;10794959\n12 abc"), ["10794959", "4446697"])
+        self.assertEqual(len(data.parse_ids(" ".join(str(10000 + i) for i in range(50)))),
+                         config.MAX_PROGRESS_IDS)
+
+
+class Access(unittest.TestCase):
+    def roles(self, *r):
+        return [str(x) for x in r]
+
+    def test_officers_only(self):
+        with mock.patch.object(config, "ACCESS", "officers"), mock.patch.object(config, "TESTER_IDS", {42}):
+            self.assertEqual(auth.access_level(1, self.roles(config.ROLE_ADMIN)), "admin")
+            self.assertEqual(auth.access_level(1, self.roles(config.ROLE_OFFICER)), "officer")
+            self.assertIsNone(auth.access_level(1, self.roles(config.ROLE_MEMBER)))
+            self.assertEqual(auth.access_level(42, self.roles(config.ROLE_MEMBER)), "member")  # tester
+            self.assertIsNone(auth.access_level(42, None))  # not in the server at all
+            self.assertIsNone(auth.access_level(1, []))
+
+    def test_open_to_members(self):
+        with mock.patch.object(config, "ACCESS", "members"):
+            self.assertEqual(auth.access_level(1, self.roles(config.ROLE_MEMBER)), "member")
+            self.assertIsNone(auth.access_level(1, self.roles(123)))
+
+
+class Csv(unittest.TestCase):
+    def test_formula_guard(self):
+        self.assertEqual(app._csv_safe("=HYPERLINK(1)"), "'=HYPERLINK(1)")
+        self.assertEqual(app._csv_safe("-5"), "'-5")
+        self.assertEqual(app._csv_safe("Blink"), "Blink")
+        self.assertEqual(app._csv_safe(-5), -5)
+
+
+class Cache(unittest.TestCase):
+    def test_visitors_share_one_build(self):
+        calls = 0
+
+        async def build():
+            nonlocal calls
+            calls += 1
+            await asyncio.sleep(0.05)
+            return "page"
+
+        async def run():
+            with mock.patch.object(data, "data_version", mock.AsyncMock(return_value="v1")):
+                data._cache.clear()
+                results = await asyncio.gather(*[data.cached(("test",), build) for _ in range(10)])
+                again = await data.cached(("test",), build)
+            return results, again
+
+        results, again = asyncio.run(run())
+        self.assertEqual(results, ["page"] * 10)
+        self.assertEqual(again, "page")
+        self.assertEqual(calls, 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

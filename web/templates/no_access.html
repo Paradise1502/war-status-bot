@@ -3,7 +3,7 @@
 {% block body %}
 <main class="login" id="main">
   <div class="panel lit login-card" data-enter>
-    <img src="/static/crest-anim-360.webp" alt="NVR crest: Never Rivaled" width="220" height="220">
+    <video class="crest" src="/static/crest-anim-360.mp4" width="220" height="220" autoplay muted loop playsinline aria-hidden="true"></video>
     <h1>No access</h1>
     {% if level == 'member' and access != 'members' %}
     <p>NVR Stats is open to officers only while it is being tested. It will open to all NVR members soon.</p>

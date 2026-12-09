@@ -16,6 +16,7 @@
 
 <div class="lb">
   <nav class="panel boards" aria-label="Leaderboards" data-enter="2">
+    <h2 class="sr-only">Boards</h2>
     {% for group, items in groups.items() %}
     <div class="bgroup {% if board.group == group %}open{% endif %}">
       <h3>{{ group }}</h3>

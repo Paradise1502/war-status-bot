@@ -88,3 +88,7 @@ Run it locally from the repo root: `uvicorn web.app:app --reload` (needs `DATABA
 ## Commands
 
 `!help` in a stats channel browses everything, and `!help <command>` explains one.
+
+## Tests
+
+Website checks (no database needed): `python -m unittest discover tests`

@@ -3,7 +3,7 @@
 {% block body %}
 <main class="login" id="main">
   <div class="panel lit login-card" data-enter>
-    <img src="/static/crest-anim-360.webp" alt="NVR crest: Never Rivaled" width="220" height="220">
+    <video class="crest" src="/static/crest-anim-360.mp4" width="220" height="220" autoplay muted loop playsinline aria-hidden="true"></video>
     <h1>NVR Stats</h1>
     <p>War stats, leaderboards and progress for Never Rivaled. Log in with Discord: you need the {{ 'NVR Member' if access == 'members' else 'Officers' }} role in the NVR server.</p>
     {% if error == 'expired' %}<div class="notice">That login took too long. Please try again.</div>
