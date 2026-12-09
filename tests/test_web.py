@@ -7,6 +7,7 @@ Run from the repo root:  python -m unittest discover tests
 
 import asyncio
 import unittest
+from datetime import date
 from unittest import mock
 
 from web import app, auth, config, data
@@ -27,6 +28,20 @@ class Windows(unittest.TestCase):
         self.assertEqual(data.window_from_form("custom", "2026-12-18", "2026-12-24"), "2026-12-18..2026-12-24")
         self.assertEqual(data.window_from_form("custom", "2026-12-18", ""), "2026-12-18")
         self.assertEqual(data.window_from_form("custom", "", ""), "season")
+
+
+class Events(unittest.TestCase):
+    def test_one_day_fight_windows(self):
+        cfg = {"zones": [{"name": "Zone 2", "start": date(2026, 12, 18), "end": date(2026, 12, 24)}],
+               "events": [{"name": "Statue fight", "day": date(2026, 12, 16), "fights": [(["375"], ["283"])]}]}
+        with mock.patch.object(data, "season_cfg", lambda s: {**cfg, "matchups": []}), \
+             mock.patch.object(data, "season_servers", lambda s: ["375", "283"]):
+            zones = data.season_zones("x")
+        fight = zones[0]
+        self.assertEqual([z["name"] for z in zones], ["Statue fight", "Zone 2"])  # sorted by date
+        self.assertEqual(fight["window"], "2026-12-16..2026-12-17")          # scans: that day to the next
+        self.assertEqual(fight["merits_window"], "2026-12-15..2026-12-16")   # exports: the day before to that day
+        self.assertEqual(zones[1]["merits_window"], zones[1]["window"])
 
 
 class Ids(unittest.TestCase):
