@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import icon, season_window, rank_cell, player_cell %}
+{% from "_macros.html" import icon, season_window, rank_cell, player_cell, row_class %}
 {% block title %}{{ board.title }}{% endblock %}
 {% block content %}
 <section class="hero" data-enter>
@@ -26,7 +26,7 @@
   </nav>
 
   <div data-enter="3">
-    <form class="filters mb" method="get">
+    <form class="filters mb" method="get" data-live>
       <input type="hidden" name="board" value="{{ board.key }}">
       {{ season_window(seasons, season, window_choices, window_choice, date_from, date_to) }}
       <label>Server
@@ -46,7 +46,7 @@
           {% for n in [10, 25, 50, 100, 200] %}<option value="{{ n }}" {% if n == limit %}selected{% endif %}>{{ n }}</option>{% endfor %}
         </select>
       </label>
-      <button class="btn" type="submit">Show</button>
+      <noscript><button class="btn" type="submit">Show</button></noscript>
     </form>
 
     {% if result.error %}
@@ -57,12 +57,11 @@
     {% if shown|length >= 3 %}
     <div class="podium">
       {% for i in [1, 0, 2] %}{% set e = shown[i] %}
-      <a class="panel place p{{ i + 1 }} {% if i == 0 %}lit{% endif %}" href="/player/{{ e.lord_id }}?season={{ season }}">
+      <a class="panel place p{{ i + 1 }} {% if i == 0 %}lit{% endif %} {{ row_class(e, me_id, mark_home) }}" href="/player/{{ e.lord_id }}?season={{ season }}">
         <span class="medal m{{ i + 1 }}">{{ i + 1 }}</span>
-        {% if e.alliance %}<span class="tag">{{ e.alliance }}</span>{% endif %}
-        <span class="name">{{ e.name }}</span>
+        <span class="name">{{ e.name }}{% if me_id and e.lord_id|string == me_id %}<span class="you">You</span>{% endif %}</span>
         <div class="val" title="{{ e.value|full }}">{{ e.value|fmt }}</div>
-        <small>{{ e.power|fmt }} power{% if e.server %} · {{ e.server|server }}{% endif %}</small>
+        <small>{% if e.server %}<b class="srv">{{ e.server|server }}</b> · {% elif e.alliance %}<b class="srv">{{ e.alliance }}</b> · {% endif %}{{ e.power|fmt }} power</small>
       </a>
       {% endfor %}
     </div>
@@ -77,8 +76,8 @@
         </tr></thead>
         <tbody>
         {% for e in shown %}
-          <tr>
-            {{ rank_cell(loop.index) }}{{ player_cell(e, season) }}
+          <tr class="{{ row_class(e, me_id, mark_home) }}">
+            {{ rank_cell(loop.index) }}{{ player_cell(e, season, me_id) }}
             <td class="n dim" title="{{ e.power|full }}">{{ e.power|fmt }}</td>
             {% if board.key == 'traded' %}<td class="n dim">{{ e.total|fmt }}</td><td class="n dim">{{ e.enemy|fmt }}</td>{% endif %}
             {% if board.key == 'manaused' %}<td class="n dim">{{ e.t5|fmt }}</td><td class="n dim">{{ e.t4|fmt }}</td>{% endif %}

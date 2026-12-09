@@ -111,6 +111,26 @@ document.querySelectorAll("[data-search]").forEach(function (box) {
   input.addEventListener("blur", function () { setTimeout(close, 120); });
   input.addEventListener("focus", function () { if (items.length) draw(); });
 });
+/* Filter forms apply as soon as a choice changes: no Show button to press.
+   Custom dates wait until a From date is picked; typed text waits for its button. */
+document.querySelectorAll("form[data-live]").forEach(function (f) {
+  f.addEventListener("change", function (e) {
+    var t = e.target;
+    if (t.tagName === "TEXTAREA" || t.type === "text" || t.type === "search") return;
+    if (t.matches("[data-window]") && t.value === "custom") return;
+    if (t.type === "date" && !(f.querySelector("[name=from]") || {}).value) return;
+    document.body.classList.add("loading");
+    f.submit();
+  });
+});
+window.addEventListener("pageshow", function () { document.body.classList.remove("loading"); });
+/* "Copy for Discord": put a button's data-copy text on the clipboard */
+document.querySelectorAll("[data-copy]").forEach(function (b) {
+  b.addEventListener("click", function () {
+    var done = function () { var t = b.textContent; b.textContent = "Copied"; setTimeout(function () { b.textContent = t; }, 1500); };
+    if (navigator.clipboard) navigator.clipboard.writeText(b.dataset.copy).then(done);
+  });
+});
 /* Season pickers that apply right away */
 document.querySelectorAll("[data-autosubmit]").forEach(function (s) {
   s.addEventListener("change", function () { s.form.submit(); });

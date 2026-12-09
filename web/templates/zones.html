@@ -47,6 +47,28 @@
     {% else %}<p class="faint">Everyone fights in {{ zone.name }}.</p>{% endfor %}
   </div>
   {% else %}
+  {% set r = detail.result %}
+  {% if r and r.fights %}
+  <section class="panel lit mb result-card" data-enter="3">
+    <div class="panel-head">
+      <h2>{{ zone.name }} {{ 'result' if r.finished else 'so far' }}</h2>
+      <button class="btn ghost" type="button" data-copy="{{ r.text }}">Copy for Discord</button>
+    </div>
+    {% for f in r.fights %}
+    <div class="result-fight">
+      {% for side, key, top, won in [(f.a, 'a', f.top_a, f.won_a), (f.b, 'b', f.top_b, f.won_b)] %}
+      <div class="result-side {{ 'us' if key == 'a' else 'them' }} {% if f.winner == key %}winner{% endif %}">
+        <div class="result-name">{{ side.tags|join(' · ') }}{% if f.winner == key %}<span class="result-badge">{{ 'Won' if r.finished else 'Leads' }}</span>{% endif %}</div>
+        <div class="result-score" title="{{ side[f.key]|full }}">{{ side[f.key]|fmt }}<small>{{ f.key }}</small></div>
+        <div class="result-meta">{{ won }} of 6 categories{% if f.winner == key and f.margin is not none %} · +{{ f.margin }}%{% endif %}</div>
+        {% if top %}<ol class="result-top">{% for e in top %}<li><a href="/player/{{ e.lord_id }}?season={{ season }}">{{ e.name }}</a><b>{{ e.value|fmt }}</b></li>{% endfor %}</ol>{% else %}<p class="faint result-empty">No merits export yet</p>{% endif %}
+      </div>
+      {% if key == 'a' %}<div class="vs-badge">VS</div>{% endif %}
+      {% endfor %}
+    </div>
+    {% endfor %}
+  </section>
+  {% endif %}
   {% for f in detail.fights %}
   <div class="panel lit mb" data-enter="3">
     <div class="versus-head">

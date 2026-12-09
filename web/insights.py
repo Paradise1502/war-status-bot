@@ -6,8 +6,10 @@ admin page. Same rules as the bot's !progress, !groupstats, !matchups and
 
 import db
 import lb
+from datetime import date
+
 from season_config import (
-    DEAD_REQUIREMENTS, ID_COLUMN_MERITS, TEAM_ROSTER, merits_dataset,
+    DEAD_REQUIREMENTS, ID_COLUMN_MERITS, SEASON_CONFIG, TEAM_ROSTER, merits_dataset,
 )
 from web import boards, data
 
@@ -280,7 +282,73 @@ async def zone_detail(season, zone):
             d0, a0, b0 = rows[0]
             return [(d, max(0, x - a0), max(0, y - b0)) for d, x, y in rows]
         out["trends"].append({"merits": keep(t.get("merits", [])), "kills": keep(t.get("kills", []))})
+    out["result"] = await zone_result(season, zone, per_server, out)
     return out
+
+
+# Categories a side can win in a zone result (deads and power aren't "won").
+RESULT_STATS = [("merits", "Merits"), ("enemy", "Enemy merits"), ("kills", "Kills"),
+                ("healed", "Units healed"), ("mana", "Mana gathered"), ("heal_mana", "Mana used")]
+
+
+async def zone_result(season, zone, per_server, detail):
+    """
+    The zone's result card: per fight, who leads on merits (kills if no merits
+    yet), by how much, how many categories each side won, and each side's top 3.
+    A zone where everyone fights is shown camp vs camp when the season names camps.
+    """
+    if zone.get("upcoming") or not detail.get("table"):
+        return None
+    pairs = zone["fights"]
+    if not pairs:
+        camps = SEASON_CONFIG.get(season, {}).get("camps")
+        pairs = [camps] if camps else []
+    fights = []
+    for a_servers, b_servers in pairs:
+        a, b = _side(per_server, a_servers), _side(per_server, b_servers)
+        # Merits only when both sides have exports, else the side without one "loses"
+        key = "merits" if a["merits"] and b["merits"] else "kills"
+        hi, lo = max(a[key], b[key]), min(a[key], b[key])
+        winner = None if a[key] == b[key] else ("a" if a[key] > b[key] else "b")
+        won_a = sum(1 for k, _ in RESULT_STATS if a[k] > b[k])
+        won_b = sum(1 for k, _ in RESULT_STATS if b[k] > a[k])
+        fights.append({
+            "a": a, "b": b, "key": key, "winner": winner,
+            "margin": round(100 * (hi - lo) / lo) if lo else None,
+            "won_a": won_a, "won_b": won_b,
+            "top_a": await _top_merits(a_servers, season, zone["window"], limit=3),
+            "top_b": await _top_merits(b_servers, season, zone["window"], limit=3),
+        })
+    finished = bool(zone.get("end")) and date.today() >= zone["end"]
+    return {"fights": fights, "finished": finished, "alliances": detail["table"][:3],
+            "text": _result_text(season, zone, fights, detail["table"][:3], finished)}
+
+
+def _result_text(season, zone, fights, podium, finished):
+    """The card as plain text for Discord."""
+    label = SEASON_CONFIG.get(season, {}).get("label", season.upper())
+    dates = f" ({zone['label']})" if zone.get("start") else ""
+    head = f"**{label} · {zone['name']} {'result' if finished else 'so far'}**{dates}"
+    lines = [head]
+    for f in fights:
+        a, b = " + ".join(f["a"]["tags"]), " + ".join(f["b"]["tags"])
+        what = "merits" if f["key"] == "merits" else "kills"
+        va, vb = lb.fmt(int(f["a"][f["key"]])), lb.fmt(int(f["b"][f["key"]]))
+        if f["winner"]:
+            win = a if f["winner"] == "a" else b
+            verb = "win" if finished else "lead"
+            margin = f" (+{f['margin']}%)" if f["margin"] is not None else ""
+            lines.append(f"⚔️ {a} vs {b}: **{win} {verb}** on {what}, {va} to {vb}{margin} · "
+                         f"categories {f['won_a']}–{f['won_b']}")
+        else:
+            lines.append(f"⚔️ {a} vs {b}: even on {what}, {va} to {vb}")
+        for side, top in ((a, f["top_a"]), (b, f["top_b"])):
+            if top:
+                lines.append(f"   {side} top: " + ", ".join(f"{e['name']} {lb.fmt(int(e['value']))}" for e in top))
+    if podium and not fights:
+        lines.append("Top alliances by merits: " + ", ".join(
+            f"{i}. {r['tags'][0]} {lb.fmt(int(r['merits']))}" for i, r in enumerate(podium, 1)))
+    return "\n".join(lines)
 
 
 async def _top_merits(servers, season, window, limit=5):
