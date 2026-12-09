@@ -525,7 +525,7 @@ def _rank(values, target):
     return next((i for i, (k, _) in enumerate(ordered, 1) if k == target), None)
 
 
-async def progress(season, window, ids, merits_window=None):
+async def progress(season, window, ids, merits_win=None):
     async def load():
         result = {"players": [], "scan_label": None, "merits_label": None,
                   "scan_error": None, "rows": []}
@@ -571,7 +571,7 @@ async def progress(season, window, ids, merits_window=None):
 
         async def merits_for(server):
             if server not in merits_cache:
-                data, label = await merits_window(server, season, merits_window or window)
+                data, label = await merits_window(server, season, merits_win or window)
                 merits_cache[server] = (data, label)
             return merits_cache[server]
 
@@ -626,7 +626,7 @@ async def progress(season, window, ids, merits_window=None):
 
         result["players"] = players
         return result
-    return await cached(("progress", season, window, merits_window, tuple(ids)), load)
+    return await cached(("progress", season, window, merits_win, tuple(ids)), load)
 
 
 # ---------------------------------------------------------------------------

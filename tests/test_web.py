@@ -44,6 +44,21 @@ class Events(unittest.TestCase):
         self.assertEqual(zones[1]["merits_window"], zones[1]["window"])
 
 
+class Pages(unittest.TestCase):
+    def test_progress_still_reads_merits(self):
+        # A parameter once shadowed data.merits_window inside progress() and broke Progress
+        async def run():
+            with mock.patch.object(data, "data_version", mock.AsyncMock(return_value="v")), \
+                 mock.patch.object(data, "scan_window", mock.AsyncMock(return_value={"error": "none"})), \
+                 mock.patch.object(data, "merits_window", mock.AsyncMock(return_value=(None, None))) as mw:
+                data._cache.clear()
+                await data.progress("sos8", "season", ["1234567"], "2026-12-15..2026-12-16")
+            return mw
+        mw = asyncio.run(run())
+        self.assertTrue(mw.called)
+        self.assertEqual(mw.call_args.args[2], "2026-12-15..2026-12-16")
+
+
 class Ids(unittest.TestCase):
     def test_parse_ids(self):
         self.assertEqual(data.parse_ids("10794959, 4446697;10794959\n12 abc"), ["10794959", "4446697"])
