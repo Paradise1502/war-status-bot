@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, season_select %}
+{% set ra = result.a if result else None %}{% set rb = result.b if result else None %}
+{% block title %}{% if ra and ra.found and rb and rb.found %}{{ ra.name }} vs {{ rb.name }}{% else %}Compare players{% endif %}{% endblock %}
+{% block content %}
+<section class="hero" data-enter>
+  <div>
+    <div class="eyebrow">Head to head{% for s in seasons if s.key == season %} · {{ s.label }}{% endfor %}</div>
+    <h1>{% if ra and ra.found and rb and rb.found %}{{ ra.name }} <span class="vs-word">vs</span> {{ rb.name }}{% else %}Compare two players{% endif %}</h1>
+    <p>Season to date, side by side. Pick two players by name or lord ID.</p>
+  </div>
+</section>
+
+<form class="filters cmp-pick mb" method="get" data-enter="2">
+  {% for side, val in (('a', a), ('b', b)) %}
+  <label class="cmp-side {{ side }}">{{ 'Player 1' if side == 'a' else 'Player 2' }}
+    <span class="cmp-in">
+      <input type="text" name="{{ side }}" id="cmp-{{ side }}" value="{{ val }}" inputmode="numeric" placeholder="Lord ID" autocomplete="off">
+      <span class="search" data-search="set" data-target="#cmp-{{ side }}">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4"/></svg>
+        <input type="search" placeholder="or type a name" autocomplete="off" spellcheck="false" data-season="{{ season }}" aria-label="Find player {{ 1 if side == 'a' else 2 }} by name">
+        <ul class="search-results" role="listbox" hidden></ul>
+      </span>
+    </span>
+  </label>
+  {% if side == 'a' %}<a class="btn ghost swap" href="?season={{ season }}&a={{ b }}&b={{ a }}" title="Swap sides" aria-label="Swap sides">⇄</a>{% endif %}
+  {% endfor %}
+  {{ season_select(seasons, season) }}
+  <button class="btn" type="submit">Compare</button>
+</form>
+
+{% if not result %}
+<div class="panel notice" data-enter="3">Pick a second player to compare{% if a %} with {{ a }}{% endif %}.</div>
+{% elif not (ra.found and rb.found) %}
+<div class="panel notice" data-enter="3">{% if not ra.found %}{{ ra.id }}{% else %}{{ rb.id }}{% endif %} has no data in this season.</div>
+{% else %}
+<div class="versus" data-enter="3">
+  {% for p, side in ((ra, 'a'), (rb, 'b')) %}
+  <a class="panel ident vcard {{ side }} {% if result.wins[loop.index0] > result.wins[1 - loop.index0] %}lit{% endif %}" href="/player/{{ p.id }}?season={{ season }}">
+    <div class="shield {% if side == 'b' %}moon{% endif %}"><span>{{ (p.alliance or p.name or '?')[:4] }}</span></div>
+    <div class="vname"><span class="itag" style="--c: {{ p.server|server_color }}">{% if p.alliance %}[{{ p.alliance }}]{% endif %}</span>{{ p.name }}</div>
+    <div class="faint">{{ p.id }} · {{ p.server|server }}{% if p.team %} · Team {{ p.team }}{% endif %}</div>
+    <div class="vpow"><b>{{ p.highest_power|fmt }}</b> highest power</div>
+  </a>
+  {% if side == 'a' %}
+  <div class="vscore">
+    <div class="vs-badge">VS</div>
+    <div class="score"><b class="a">{{ result.wins[0] }}</b><span>–</span><b class="b">{{ result.wins[1] }}</b></div>
+    <small>categories ahead</small>
+  </div>
+  {% endif %}
+  {% endfor %}
+</div>
+
+<section class="panel tug mb" data-enter="3">
+  <div class="panel-head"><h2>Season to date</h2><span class="faint">The longer bar is ahead · small numbers are the last 7 days</span></div>
+  {% for r in result.rows %}
+  <div class="tug-row">
+    <div class="tv a {% if r.win == 0 %}win{% elif r.win == 1 %}lose{% endif %}"><b title="{{ r.a|full if r.a is not none }}">{{ r.a|fmt if r.a is not none else '–' }}</b>{% if r.week %}<small>+{{ (r.week[0] or 0)|fmt }}</small>{% endif %}</div>
+    <div class="tmid">
+      <span class="tl">{{ r.label }}</span>
+      <div class="tbar"><i class="a" style="width: {{ r.share }}%"></i><i class="b" style="width: {{ 100 - r.share }}%"></i></div>
+    </div>
+    <div class="tv b {% if r.win == 1 %}win{% elif r.win == 0 %}lose{% endif %}"><b title="{{ r.b|full if r.b is not none }}">{{ r.b|fmt if r.b is not none else '–' }}</b>{% if r.week %}<small>+{{ (r.week[1] or 0)|fmt }}</small>{% endif %}</div>
+  </div>
+  {% endfor %}
+</section>
+
+<div class="cmp-lower" data-enter="3">
+  <section class="panel">
+    <div class="panel-head"><h2>Ranks</h2><span class="faint">{% if ra.server == rb.server %}Within {{ ra.server|server }}{% else %}Each within their own server{% endif %} · 50M+ players</span></div>
+    <table class="cmp-ranks">
+      <thead><tr><th class="num pa">{{ ra.name }}</th><th>Board</th><th class="pb">{{ rb.name }}</th></tr></thead>
+      <tbody>
+      {% for r in result.ranks %}
+        {% set better = (r.a and (not r.b or r.a < r.b)) and 'a' or ((r.b and (not r.a or r.b < r.a)) and 'b' or '') %}
+        <tr><td class="n {% if better == 'a' %}win-a{% endif %}">{{ '#' ~ r.a if r.a else '–' }}</td><td class="dim">{{ r.title }}</td><td class="n {% if better == 'b' %}win-b{% endif %}">{{ '#' ~ r.b if r.b else '–' }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </section>
+  <div>
+    <div class="section-title"><h2>Day by day</h2><span class="legend"><i class="a"></i>{{ ra.name }} <i class="b"></i>{{ rb.name }}</span></div>
+    <div class="grid cols-2">
+      {% for label, svg in daily %}
+      <section class="panel"><h3>{{ label }} per day</h3>{{ svg }}</section>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+{% endif %}
+{% endblock %}
