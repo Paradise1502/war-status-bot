@@ -92,13 +92,17 @@ SEASON_CONFIG = {
             (["756"], ["341"]),
             (["5"],   ["320"]),
         ],
-        # Website zone pages (Felix 2026-12-09). Zone 3 and Final Zone not filled in yet.
+        # Website zone pages (Felix 2026-12-09).
         "zones": [
             {"name": "Zone 2", "start": None, "end": None, "fights": [
                 (["5"],   ["357"]),     # OMG vs YSS
                 (["375"], ["320"]),     # NVR vs EVG
                 (["756"], ["341"]),     # SAB vs NW:E
             ]},
+            {"name": "Zone 3", "start": None, "end": None, "fights": [
+                (["375"], ["357"]),     # NVR vs YSS (the others had no Zone 3 fight)
+            ]},
+            {"name": "Final zone", "start": None, "end": None, "fights": []},
         ],
     },
 
@@ -110,6 +114,17 @@ SEASON_CONFIG = {
         "matchups": [
             (["375", "509"], ["357"]),          # NVR + -I-  vs  YSS
             (["221", "249"], ["283", "701"]),   # 21SW + WB  vs  RFF + HOT
+        ],
+        "zones": [
+            {"name": "Zone 2", "start": None, "end": None, "fights": [
+                (["375", "509"], ["357"]),          # NVR + -I-  vs  YSS
+                (["221", "249"], ["283", "701"]),   # 21SW + WB  vs  RFF + HOT
+            ]},
+            {"name": "Zone 3", "start": None, "end": None, "fights": [
+                (["375", "509"], ["283", "701"]),   # NVR + -I-  vs  RFF + HOT
+                (["221", "249"], ["357"]),          # 21SW + WB  vs  YSS
+            ]},
+            {"name": "Final zone", "start": None, "end": None, "fights": []},
         ],
     },
 
