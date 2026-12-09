@@ -77,7 +77,13 @@ def ago(when):
     return f"{mins // 1440} days ago"
 
 
-templates.env.filters.update(fmt=fmt, full=full, signed=signed, ago=ago,
+def recent(when, hours=36):
+    """True when when is within the last `hours` hours."""
+    from datetime import datetime, timezone
+    return bool(when) and (datetime.now(timezone.utc) - when).total_seconds() < hours * 3600
+
+
+templates.env.filters.update(fmt=fmt, full=full, signed=signed, ago=ago, recent=recent,
                              dollars=lambda n: f"${data.mana_dollars(n or 0):,}",
                              server=lambda s: lb.server_label(str(s)) if s else "")
 
