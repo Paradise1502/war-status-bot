@@ -59,7 +59,7 @@
       </div>
     </div>
     <section class="panel">
-      <div class="panel-head"><h2>Ranks this season</h2><span class="faint">{{ info.server|server }}, all players</span></div>
+      <div class="panel-head"><h2>Ranks this season</h2><span class="faint">{{ info.server|server }}, players with 50M+ highest power</span></div>
       <div class="rank-grid">
         {% for r in info.ranks %}
         <a class="rank-row" href="/leaderboards?season={{ season }}&board={{ r.board.key }}&server={{ info.server }}">
@@ -67,7 +67,7 @@
           <span class="v">{{ r.value|fmt }}</span>
           <span class="rankpill {% if r.rank <= 10 %}top{% endif %}">#{{ r.rank }}</span><span class="rk">of {{ r.of }}</span>
         </a>
-        {% else %}<p class="muted">No ranks yet.</p>{% endfor %}
+        {% else %}<p class="muted">No ranks yet. Ranks only count players with 50M+ highest power.</p>{% endfor %}
       </div>
     </section>
   </div>
