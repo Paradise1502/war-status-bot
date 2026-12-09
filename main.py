@@ -998,7 +998,7 @@ async def resolve_window_dates(dataset, window=None):
     kind, arg = parsed
  
     if kind == "days":
-        target = newest - timedelta(days=arg)
+        target = newest - timedelta(days=min(arg, 3650))
         end_date = newest
         label = f"Last {arg} day{'s' if arg != 1 else ''}"
  
