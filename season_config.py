@@ -145,6 +145,8 @@ SEASON_CONFIG = {
         # each zone has its own pairings and time frame. A zone without fights
         # (the Final Zone) is everyone in the season. start/end = the zone's dates;
         # None means "not set yet" and the page uses the whole season.
+        # The two camps, for the Final Zone in !matchups (everyone fights there).
+        "camps": (["375", "345", "320", "719"], ["60", "620", "269", "283"]),  # Summoners vs Hunters
         "zones": [
             {"name": "Zone 2", "start": date(2026, 12, 18), "end": date(2026, 12, 24), "fights": [
                 (["375", "345"], ["60", "620"]),    # NVR + 45VV  vs  DICE + PGD
@@ -228,6 +230,53 @@ ID_COLUMN_MERITS = "Character ID"
 # Exports uploaded before datasets were season-scoped are stored as plain
 # s375 / s357 / s5. They belong to this season.
 LEGACY_MERITS_SEASON = "sos2"
+
+
+def zone_key(name):
+    """'Zone 2' -> 'z2', 'Final zone' -> 'final': what players type in !matchups."""
+    n = str(name).lower().replace(" ", "")
+    if n.startswith("final"):
+        return "final"
+    return "z" + n.replace("zone", "")
+
+
+def find_zone(season, token):
+    """The zone a typed token names (z2, zone2, final, fz), or None."""
+    t = str(token).lower().replace(" ", "")
+    if t in ("fz", "finalzone"):
+        t = "final"
+    if t.startswith("zone"):
+        t = "z" + t[4:]
+    for zone in SEASON_CONFIG.get(season, {}).get("zones", []):
+        if zone_key(zone["name"]) == t:
+            return zone
+    return None
+
+
+def current_zone(season, day=None):
+    """
+    The zone running on `day` (today by default): the last zone that has started,
+    or the first zone if none has started yet. None if the season has no zones.
+    """
+    zones = SEASON_CONFIG.get(season, {}).get("zones", [])
+    if not zones:
+        return None
+    day = day or date.today()
+    started = [z for z in zones if z.get("start") and z["start"] <= day]
+    return started[-1] if started else zones[0]
+
+
+def zone_pairings(season, zone):
+    """
+    The pairings to compare for a zone: its fights, or for a zone where everyone
+    fights (no fights listed) the two camps, if the season names them.
+    """
+    if zone is None:
+        return list(SEASON_CONFIG.get(season, {}).get("matchups", []))
+    if zone.get("fights"):
+        return [(list(a), list(b)) for a, b in zone["fights"]]
+    camps = SEASON_CONFIG.get(season, {}).get("camps")
+    return [(list(camps[0]), list(camps[1]))] if camps else []
 
 
 def merits_dataset(server, season=None):

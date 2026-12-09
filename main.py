@@ -21,6 +21,7 @@ from season_config import (
     SEASON_SHEETS, DEFAULT_SEASON, ALL_SERVERS, SERVER_COLORS, SEASON_CONFIG,
     DEAD_REQUIREMENTS, TEAM_ROSTER, MANA_PER_T5, MANA_PER_T4,
     MANA_DOLLARS_PER_250M, ID_COLUMN_MERITS, LEGACY_MERITS_SEASON, merits_dataset,
+    current_zone, find_zone, zone_key, zone_pairings,
 )
 
 # Google Sheets 
@@ -44,11 +45,20 @@ SEASON_START = SEASON_CONFIG[DEFAULT_SEASON]["start"]
 def season_cfg(season):
     """Config for a season, with safe fallbacks if it hasn't been set up."""
     cfg = SEASON_CONFIG.get(season, {})
+    zone = current_zone(season)
+    # Pairings change per zone: the current zone's fights when the season has zones
+    # (season_config "zones"), else the season's fixed "matchups" list.
+    pairings = zone_pairings(season, zone) if zone else cfg.get("matchups", [])
+    every = [s for z in cfg.get("zones", []) for f in z.get("fights", []) for side in f for s in side]
+    every += [s for side in cfg.get("camps", ()) for s in side]
+    every += [s for a, b in cfg.get("matchups", []) for s in a + b]
     return {
         "label":    cfg.get("label", season.upper()),
         "start":    cfg.get("start", SEASON_START),
         "home":     cfg.get("home", lb.DEFAULT_SERVER),
-        "matchups": cfg.get("matchups", []),
+        "matchups": pairings,
+        "zone":     zone,
+        "servers":  list(dict.fromkeys(every)),
     }
 
 
@@ -4002,12 +4012,15 @@ async def matchups(ctx, *args):
     """
     War comparison, combined or kingdom by kingdom.
 
-        !matchups                   our pairing, combined (NVR + -I- vs YSS)
-        !matchups all               every pairing this season
-        !matchups rff               the pairing that includes RFF
-        !matchups nvr yss           just NVR vs YSS
-        !matchups -i- yss 1d        just -I- vs YSS, yesterday
-        !matchups nvr+-i- yss+rff   any custom sides, joined with +
+        !matchups                   our fight in the current zone, over that zone's days
+        !matchups all               every fight in the current zone
+        !matchups z3                our fight in Zone 3 (z2, z3, final)
+        !matchups z3 all            every fight in Zone 3
+        !matchups rff               the fight that includes RFF in the current zone
+        !matchups nvr dice          just NVR vs DICE
+        !matchups nvr dice 1d       just NVR vs DICE, yesterday
+        !matchups nvr+45vv dice+pgd any custom sides, joined with +
+    A window (1d, 7d, season, a date) replaces the zone's days.
     """
     if not await channel_allowed(ctx):
         return
@@ -4017,7 +4030,7 @@ async def matchups(ctx, *args):
             season = DEFAULT_SEASON
             window = None
             show_all = False
-            teams, unknown = [], []
+            teams, unknown, zone_tokens = [], [], []
 
             for token in args:
                 t = str(token).strip()
@@ -4029,6 +4042,9 @@ async def matchups(ctx, *args):
                     continue
                 if tl in SEASON_SHEETS:
                     season = tl
+                    continue
+                if tl in ("final", "fz", "finalzone") or re.fullmatch(r"z(one)?\d+", tl):
+                    zone_tokens.append(tl)
                     continue
                 if lb.parse_window(tl) is not None:
                     window = tl
@@ -4051,6 +4067,21 @@ async def matchups(ctx, *args):
                 return
 
             cfg = season_cfg(season)
+            zone = current_zone(season)
+            if zone_tokens:
+                zone = find_zone(season, zone_tokens[-1])
+                if zone is None:
+                    names = ", ".join(f"`{zone_key(z['name'])}`"
+                                      for z in SEASON_CONFIG.get(season, {}).get("zones", []))
+                    await ctx.send(f"❌ No zone `{zone_tokens[-1]}` in `{season}`."
+                                   + (f" Zones: {names}" if names else ""))
+                    return
+            if zone is not None:
+                cfg["matchups"] = zone_pairings(season, zone)
+                cfg["label"] = f"{cfg['label']} · {zone['name']}"
+                # No window given: count only the zone's own days, once it has started
+                if (window is None and zone.get("start") and zone["start"] <= date.today()):
+                    window = f"{zone['start']}..{zone['end']}" if zone.get("end") else zone["start"].isoformat()
 
             if len(teams) == 2:
                 team_a, team_b = teams
@@ -4063,7 +4094,8 @@ async def matchups(ctx, *args):
                 pairings = [p for p in cfg["matchups"] if wanted & set(p[0] + p[1])]
                 if not pairings:
                     await ctx.send(
-                        f"❌ {side_name(teams[0])} isn't in any pairing this season. "
+                        f"❌ {side_name(teams[0])} isn't in any fight "
+                        f"{'in ' + zone['name'] if zone else 'this season'}. "
                         f"Name an opponent too, e.g. `!matchups {teams[0][0]} 357`."
                     )
                     return
@@ -4079,6 +4111,11 @@ async def matchups(ctx, *args):
                 return
 
             win = await get_window_data(season, window)
+            if win is None and zone is not None and window and not any(
+                    lb.parse_window(str(t).lower()) for t in args):
+                # The zone has fewer than two scans so far: season to date instead
+                window = None
+                win = await get_window_data(season, None)
             if win is None:
                 await ctx.send(f"❌ Not enough scan history. Try `!scans {season}`.")
                 return
@@ -4232,10 +4269,9 @@ def season_servers(season=None):
     """Every kingdom in this season's pairings, our home first."""
     cfg = season_cfg(season or DEFAULT_SEASON)
     out = [cfg["home"]]
-    for a, b in cfg["matchups"]:
-        for s in a + b:
-            if s not in out:
-                out.append(s)
+    for s in cfg["servers"]:
+        if s not in out:
+            out.append(s)
     return out
 
 
@@ -6128,11 +6164,12 @@ def _help_embed(key, is_admin=False):
             "merits and merit quality. Sides with several kingdoms also get a "
             "per-kingdom breakdown.\n\n"
             "```\n"
-            "!matchups                  NVR + -I- vs YSS\n"
-            "!matchups all              every pairing\n"
-            "!matchups nvr yss          one kingdom each\n"
-            "!matchups -i- yss 1d       yesterday\n"
-            "!matchups nvr+-i- yss+rff  custom sides\n"
+            "!matchups                  our fight, current zone\n"
+            "!matchups all              every fight, current zone\n"
+            "!matchups z3               our fight in Zone 3\n"
+            "!matchups final            Final Zone, camp vs camp\n"
+            "!matchups nvr dice 1d      one kingdom each, yesterday\n"
+            "!matchups nvr+45vv dice    custom sides\n"
             "```\n"
             "**`!report`**\n"
             "The daily report: yesterday's merits and power change for each "
@@ -6345,7 +6382,7 @@ COMMAND_HELP = {
     "topinf": ("⚔️ !topinf [server] [count] [window]", "Infantry merits."),
     "matchups": ("🆚 !matchups [side] [side] [window]",
                  "Head-to-head war comparison, combined or per kingdom.\n"
-                 "`!matchups` · `!matchups nvr yss 1d` · `!matchups nvr+-i- yss`"),
+                 "`!matchups` · `!matchups z3` · `!matchups all` · `!matchups nvr dice 1d`"),
     "groupleaderboard": ("🏆 !gl [window]", "Sun vs Moon rankings."),
     "excluded": ("🚫 !excluded", "Accounts excluded from all stats."),
     "scans": ("🗂️ !scans <dataset>", "Stored dates.\n`!scans sos3b` · `!scans sos3b_s375`"),
