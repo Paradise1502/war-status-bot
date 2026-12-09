@@ -146,15 +146,15 @@ SEASON_CONFIG = {
         # (the Final Zone) is everyone in the season. start/end = the zone's dates;
         # None means "not set yet" and the page uses the whole season.
         "zones": [
-            {"name": "Zone 2", "start": None, "end": None, "fights": [
+            {"name": "Zone 2", "start": date(2026, 12, 18), "end": date(2026, 12, 24), "fights": [
                 (["375", "345"], ["60", "620"]),    # NVR + 45VV  vs  DICE + PGD
                 (["269", "283"], ["320", "719"]),   # TWSK + RFF  vs  EVG + DL19
             ]},
-            {"name": "Zone 3", "start": None, "end": None, "fights": [
+            {"name": "Zone 3", "start": date(2026, 12, 24), "end": date(2027, 1, 1), "fights": [
                 (["375", "345"], ["269", "283"]),   # NVR + 45VV  vs  TWSK + RFF
                 (["320", "719"], ["60", "620"]),    # EVG + DL19  vs  DICE + PGD
             ]},
-            {"name": "Final zone", "start": None, "end": None, "fights": []},
+            {"name": "Final zone", "start": date(2027, 1, 1), "end": date(2027, 1, 18), "fights": []},
         ],
     },
 
