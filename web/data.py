@@ -62,8 +62,8 @@ async def cached(key, fn):
         return hit[2]
     value = await fn()
     _cache[key] = (version, now, value)
-    if len(_cache) > 300:
-        for k in sorted(_cache, key=lambda k: _cache[k][1])[:100]:
+    if len(_cache) > 1000:
+        for k in sorted(_cache, key=lambda k: _cache[k][1])[:200]:
             _cache.pop(k, None)
     return value
 

@@ -115,16 +115,18 @@ SEASON_CONFIG = {
             (["375", "509"], ["357"]),          # NVR + -I-  vs  YSS
             (["221", "249"], ["283", "701"]),   # 21SW + WB  vs  RFF + HOT
         ],
+        # Zone dates = the Pass unlock days (Felix's schedule). Zone 3 was a free zone
+        # with no fights, so it isn't listed.
         "zones": [
-            {"name": "Zone 2", "start": None, "end": None, "fights": [
+            {"name": "Zone 2", "start": date(2026, 10, 22), "end": date(2026, 10, 29), "fights": [
                 (["375", "509"], ["357"]),          # NVR + -I-  vs  YSS
                 (["221", "249"], ["283", "701"]),   # 21SW + WB  vs  RFF + HOT
             ]},
-            {"name": "Zone 3", "start": None, "end": None, "fights": [
+            {"name": "Zone 4", "start": date(2026, 11, 5), "end": date(2026, 11, 12), "fights": [
                 (["375", "509"], ["283", "701"]),   # NVR + -I-  vs  RFF + HOT
                 (["221", "249"], ["357"]),          # 21SW + WB  vs  YSS
             ]},
-            {"name": "Final zone", "start": None, "end": None, "fights": []},
+            {"name": "Final zone", "start": date(2026, 11, 12), "end": date(2026, 11, 23), "fights": []},
         ],
     },
 
