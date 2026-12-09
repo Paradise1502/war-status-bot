@@ -25,6 +25,7 @@ from fastapi.templating import Jinja2Templates
 
 import db
 import lb
+from season_config import SERVER_COLORS
 from web import auth, boards, charts, config, data, insights
 
 log = logging.getLogger("nvr-web")
@@ -133,7 +134,24 @@ def recent(when, hours=36):
     return bool(when) and (datetime.now(timezone.utc) - when).total_seconds() < hours * 3600
 
 
+def server_color(server):
+    """A server's colour on the site: our home server is gold, every other server
+    gets its Discord colour, softened a quarter of the way toward the text colour
+    so it reads well on the dark panels."""
+    s = str(server or "")
+    if s == data.season_cfg(data.DEFAULT_SEASON)["home"]:
+        return "#d9ae5a"
+    raw = SERVER_COLORS.get(s)
+    if raw is None:
+        return "#b5aa95"
+    r, g, b = (raw >> 16) & 255, (raw >> 8) & 255, raw & 255
+    tr, tg, tb = 0xf1, 0xe9, 0xd8
+    mix = lambda c, t: round(c + (t - c) * 0.25)
+    return f"#{mix(r, tr):02x}{mix(g, tg):02x}{mix(b, tb):02x}"
+
+
 templates.env.filters.update(fmt=fmt, full=full, signed=signed, ago=ago, recent=recent,
+                             server_color=server_color,
                              dollars=lambda n: f"${data.mana_dollars(n or 0):,}",
                              server=lambda s: lb.server_label(str(s)) if s else "")
 

@@ -62,7 +62,7 @@
       {% endfor %}
     {% else %}
       <ul class="zone-rank">
-        {% for r in z.table[:4] %}<li><span class="tag">{{ r.tags[0] }}</span><span class="v">{{ r.merits|fmt }}</span></li>{% endfor %}
+        {% for r in z.table[:4] %}<li><span class="itag" style="--c: {{ r.servers[0].id|server_color }}">[{{ r.tags[0] }}]</span><span class="v">{{ r.merits|fmt }}</span></li>{% endfor %}
       </ul>
       <small class="faint" style="font-size:11px">Everyone fights here · merits</small>
     {% endif %}

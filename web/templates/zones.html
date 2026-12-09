@@ -90,7 +90,7 @@
       {% for r in detail.table %}{% set s = r.servers[0] %}
         <tr {% if s.id == '375' %}class="home-row"{% endif %}>
           <td class="rank">{% if loop.index <= 3 %}<span class="medal m{{ loop.index }}">{{ loop.index }}</span>{% else %}{{ loop.index }}{% endif %}</td>
-          <td><div class="who-cell"><span class="tag">{{ s.tag }}</span><span class="faint">{{ s.id|server }}</span></div></td>
+          <td><div class="who-cell"><span class="itag" style="--c: {{ s.id|server_color }}">[{{ s.tag }}]</span><span class="faint">{{ s.id|server }}</span></div></td>
           <td class="n dim">{{ r.players }}</td>
           <td class="n big">{% if s.has_export is defined and not s.has_export %}<span class="faint" style="font-size:12px">no export</span>{% else %}{{ r.merits|fmt }}{% endif %}</td>
           <td><div class="bar"><i style="width: {{ (100 * r.merits / top_m)|round(1) }}%"></i></div></td>

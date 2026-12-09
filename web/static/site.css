@@ -586,8 +586,8 @@ tr.me-row td:first-child { box-shadow: inset 3px 0 0 var(--ember); }
 .podium .place.home-row { box-shadow: inset 0 0 0 1px var(--line-strong); }
 .you { display: inline-block; margin-left: 8px; padding: 1px 6px; font: 600 10px/1.5 var(--mono);
   letter-spacing: .08em; text-transform: uppercase; color: var(--ink); background: var(--ember); vertical-align: 2px; }
-.who-cell small .srv, .podium small .srv { color: var(--muted); font-weight: 600; letter-spacing: .02em; }
-tr.home-row .who-cell small .srv, tr.me-row .who-cell small .srv, .home-row small .srv { color: var(--gold-hi); }
+/* In-game style alliance tag before a name: [NVR!] in the server's colour */
+.itag { color: var(--c, var(--muted)); font-weight: 700; letter-spacing: .02em; }
 body.loading main { opacity: .55; transition: opacity .2s; pointer-events: none; }
 
 /* Zone result card */

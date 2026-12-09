@@ -108,8 +108,8 @@
         <th>Stat</th>
         {% for p in players %}
         <th class="pcol">
-          {% if p.found %}<a href="/player/{{ p.id }}?season={{ season }}">{{ p.name }}</a>{% endif %}
-          {% if p.alliance %}<span class="tag">{{ p.alliance }}</span> {% endif %}{{ p.id }}
+          {% if p.found %}<a href="/player/{{ p.id }}?season={{ season }}">{% if p.alliance %}<span class="itag" style="--c: {{ p.server|server_color }}">[{{ p.alliance }}]</span> {% endif %}{{ p.name }}</a>{% endif %}
+          {{ p.id }}
         </th>
         {% endfor %}
       </tr></thead>
