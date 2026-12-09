@@ -44,6 +44,14 @@
   {% endfor %}
 </div>
 
+<div class="section-title" data-enter="3"><h2>Day by day</h2>
+  <div class="legend"><span>{{ us.tags|join(' · ') }}</span><span class="them">{{ them.tags|join(' · ') }}</span></div></div>
+<div class="grid cols-2 mb" data-enter="3">
+  {% for title, note, svg in trend_charts %}
+  <section class="panel"><div class="panel-head"><h2>{{ title }}</h2><span class="faint">{{ note }}</span></div>{{ svg }}</section>
+  {% endfor %}
+</div>
+
 <div class="section-title" data-enter="3"><h2>Servers in this zone</h2></div>
 <div class="server-cards mb" data-enter="3">
   {% for side, rows in [('us', us.servers), ('them', them.servers)] %}{% for s in rows %}

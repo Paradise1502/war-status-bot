@@ -276,6 +276,76 @@ def _top_scan(gains, servers, column, limit=5):
     return entries
 
 
+async def zone_trends(season, ours, theirs):
+    """Day-by-day totals for both sides of a zone (players with 50M+ highest power).
+
+    kills: units killed since the side's first scan this season, from the daily scans.
+    merits: season-to-date merits from each server's export, on the days exports exist.
+    """
+    async def load():
+        sides = {"ours": [str(s) for s in ours], "theirs": [str(s) for s in theirs]}
+        every = sides["ours"] + sides["theirs"]
+        async with db.pool().acquire() as conn:
+            kill_rows = await conn.fetch(
+                """
+                SELECT scan_date, home_server, data->>'units_killed' AS k, data->>'highest_power' AS hp
+                FROM scans WHERE season = $1 AND home_server = ANY($2::text[])
+                """, season, every)
+            merit_rows = await conn.fetch(
+                """
+                SELECT season, scan_date, merits, data->>'Historical Highest Power' AS hp
+                FROM scans WHERE season = ANY($1::text[])
+                """, [merits_dataset(s, season) for s in every])
+        kills = {}
+        for r in kill_rows:
+            if lb.to_int(r["hp"]) < MIN_POWER:
+                continue
+            side = "ours" if r["home_server"] in sides["ours"] else "theirs"
+            day = kills.setdefault(r["scan_date"], {"ours": 0, "theirs": 0})
+            day[side] += lb.to_int(r["k"])
+        merits = {}
+        for r in merit_rows:
+            if lb.to_int(r["hp"]) < MIN_POWER:
+                continue
+            server = r["season"].split("_s")[-1]
+            side = "ours" if server in sides["ours"] else "theirs"
+            day = merits.setdefault(r["scan_date"], {"ours": 0, "theirs": 0})
+            day[side] += r["merits"] or 0
+        out = {}
+        if kills:
+            dates = sorted(kills)
+            first = kills[dates[0]]
+            out["kills"] = [(d, max(0, kills[d]["ours"] - first["ours"]),
+                             max(0, kills[d]["theirs"] - first["theirs"])) for d in dates]
+        if merits:
+            out["merits"] = [(d, merits[d]["ours"], merits[d]["theirs"]) for d in sorted(merits)]
+        return out
+    return await data.cached(("zone_trends", season, tuple(ours), tuple(theirs)), load)
+
+
+TEAM_RANK_STATS = [("merits", "Merits"), ("enemy", "Enemy merits"), ("kills", "Kills"),
+                   ("deads", "Deads"), ("healed", "Units healed"), ("mana", "Mana gathered"),
+                   ("heal_mana", "Mana used on healing")]
+
+
+async def team_ranks(season, lord_id):
+    """The player's rank on each stat within their own team (Sun or Moon), season to date."""
+    team = team_of(lord_id)
+    if not team:
+        return None
+    info = await teams(season, "season")
+    players = info["teams"].get(team, {}).get("players", [])
+    me = next((p for p in players if p["lord_id"] == str(lord_id)), None)
+    if me is None:
+        return {"team": team, "rows": [], "of": len(players)}
+    rows = []
+    for key, label in TEAM_RANK_STATS:
+        ordered = sorted(players, key=lambda p: p[key], reverse=True)
+        rank = next(i for i, p in enumerate(ordered, 1) if p["lord_id"] == me["lord_id"])
+        rows.append({"key": key, "label": label, "value": me[key], "rank": rank})
+    return {"team": team, "rows": rows, "of": len(players)}
+
+
 async def player_seasons(lord_id):
     """Season keys where a lord ID appears in a scan or a merits export, newest first."""
     async with db.pool().acquire() as conn:

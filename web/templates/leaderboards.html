@@ -16,10 +16,12 @@
 <div class="lb">
   <nav class="panel boards" aria-label="Leaderboards" data-enter="2">
     {% for group, items in groups.items() %}
-    <h3>{{ group }}</h3>
-    {% for b in items %}
-    <a href="{{ request.url.include_query_params(board=b.key) }}" {% if b.key == board.key %}aria-current="page"{% endif %}>{{ b.title }}</a>
-    {% endfor %}
+    <div class="bgroup {% if board.group == group %}open{% endif %}">
+      <h3>{{ group }}</h3>
+      {% for b in items %}
+      <a href="{{ request.url.include_query_params(board=b.key) }}" {% if b.key == board.key %}aria-current="page"{% endif %}>{{ b.title }}</a>
+      {% endfor %}
+    </div>
     {% endfor %}
   </nav>
 

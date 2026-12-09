@@ -3536,6 +3536,14 @@ async def progress(ctx, *args):
                     )
                 )
 
+            # Link to the player's page on the NVR Stats website
+            if WEB_URL:
+                page_url = f"{WEB_URL}/player/{target}?season={season}"
+                embed.url = page_url
+                embed.add_field(name="🌐 NVR Stats",
+                                value=f"[Charts, ranks and more on the website]({page_url})",
+                                inline=False)
+
             # Gentle nudge for people who haven't linked yet; gone once they do
             if not await db.get_link(ctx.author.id):
                 embed.set_footer(text=(embed.footer.text or "") +
@@ -4088,6 +4096,8 @@ async def matchups(ctx, *args):
 
 
 TOKEN = os.getenv("TOKEN")
+# The NVR Stats website; !progress links to the player page there. Empty turns the link off.
+WEB_URL = os.getenv("WEB_URL", "https://nvr-web-production.up.railway.app").rstrip("/")
 
 
 # =============================================================================
