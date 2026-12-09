@@ -319,32 +319,35 @@ async def zone_trends(season, ours, theirs):
     async def load():
         sides = {"ours": [str(s) for s in ours], "theirs": [str(s) for s in theirs]}
         every = sides["ours"] + sides["theirs"]
+        # Summed in the database: pulling every player row of every day over the
+        # network made this the slowest part of the site.
+        num = "COALESCE(NULLIF(regexp_replace({}, '[^0-9]', '', 'g'), '')::numeric, 0)"
         async with db.pool().acquire() as conn:
             kill_rows = await conn.fetch(
-                """
-                SELECT scan_date, home_server, data->>'units_killed' AS k, data->>'highest_power' AS hp
+                f"""
+                SELECT scan_date, home_server, sum({num.format("data->>'units_killed'")}) AS k
                 FROM scans WHERE season = $1 AND home_server = ANY($2::text[])
-                """, season, every)
+                  AND {num.format("data->>'highest_power'")} >= $3
+                GROUP BY scan_date, home_server
+                """, season, every, MIN_POWER)
             merit_rows = await conn.fetch(
-                """
-                SELECT season, scan_date, merits, data->>'Historical Highest Power' AS hp
+                f"""
+                SELECT season, scan_date, sum(COALESCE(merits, 0)) AS m
                 FROM scans WHERE season = ANY($1::text[])
-                """, [merits_dataset(s, season) for s in every])
+                  AND {num.format("data->>'Historical Highest Power'")} >= $2
+                GROUP BY season, scan_date
+                """, [merits_dataset(s, season) for s in every], MIN_POWER)
         kills = {}
         for r in kill_rows:
-            if lb.to_int(r["hp"]) < MIN_POWER:
-                continue
             side = "ours" if r["home_server"] in sides["ours"] else "theirs"
             day = kills.setdefault(r["scan_date"], {"ours": 0, "theirs": 0})
-            day[side] += lb.to_int(r["k"])
+            day[side] += int(r["k"] or 0)
         merits = {}
         for r in merit_rows:
-            if lb.to_int(r["hp"]) < MIN_POWER:
-                continue
             server = r["season"].split("_s")[-1]
             side = "ours" if server in sides["ours"] else "theirs"
             day = merits.setdefault(r["scan_date"], {"ours": 0, "theirs": 0})
-            day[side] += r["merits"] or 0
+            day[side] += int(r["m"] or 0)
         out = {}
         if kills:
             dates = sorted(kills)

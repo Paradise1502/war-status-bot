@@ -9,9 +9,11 @@ Every page except the login pages needs a Discord login with the right role
 own login sessions and login log.
 """
 
+import asyncio
 import csv
 import io
 import logging
+import time
 from contextlib import asynccontextmanager
 from datetime import date
 from pathlib import Path
@@ -34,13 +36,58 @@ async def lifespan(app):
     # Every connection starts read-only; auth._write opts in for its own tables.
     await db.init_pool_only(config.DATABASE_URL,
                             server_settings={"default_transaction_read_only": "on"})
+    db.SCAN_CACHE_MAX_CELLS = config.SCAN_CACHE_CELLS
+    warmer = asyncio.create_task(_keep_warm())
     yield
+    warmer.cancel()
     await auth.close_http()
     await db.close_db()
 
 
+async def _warm_once():
+    """Build what the busiest pages need for the default season, so visitors hit the cache."""
+    season = data.pick_season(None, await data.seasons())
+    window = data.window_from_form(None, None, None)
+    await data.overview(season)
+    await insights.zones_summary(season)
+    await data.movers(season)
+    for zone in data.season_zones(season):
+        await insights.zone_detail(season, zone)
+    home = data.season_servers(season)[0]
+    for board in boards.BOARDS:
+        await boards.run(board, season, window, home)
+    await insights.teams(season, window)
+
+
+async def _keep_warm():
+    """Warm the cache at start, whenever new data arrives, and before it expires."""
+    warmed_version, warmed_at = None, 0.0
+    while True:
+        try:
+            version = await data.data_version()
+            if version != warmed_version or time.monotonic() - warmed_at > config.CACHE_SECONDS * 0.9:
+                started = time.monotonic()
+                await _warm_once()
+                warmed_version, warmed_at = version, time.monotonic()
+                log.info("cache warmed in %.1f s", warmed_at - started)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            log.exception("cache warm failed")
+        await asyncio.sleep(config.WARM_EVERY)
+
+
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
-app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
+class CachedStatic(StaticFiles):
+    """Static files the browser keeps for a day instead of asking again on every page."""
+    async def get_response(self, path, scope):
+        response = await super().get_response(path, scope)
+        if response.status_code in (200, 304):
+            response.headers["Cache-Control"] = "public, max-age=86400"
+        return response
+
+
+app.mount("/static", CachedStatic(directory=HERE / "static"), name="static")
 templates = Jinja2Templates(directory=HERE / "templates")
 
 

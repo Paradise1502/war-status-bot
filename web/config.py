@@ -47,5 +47,12 @@ SESSION_DAYS = 7               # a login lasts this long
 ROLE_RECHECK_SECONDS = 300     # roles are checked again this often
 ROLE_CHECK_GRACE_SECONDS = 3600  # if Discord can't be reached, keep a session this long
 
-CACHE_SECONDS = 300            # heavy pages are cached this long (scans arrive daily)
+# Heavy results are kept until new data is ingested (checked every 20 s) or this many
+# seconds pass. Scans arrive once a day, so a long time is safe.
+CACHE_SECONDS = int(os.environ.get("WEB_CACHE_SECONDS", 6 * 3600))
+# Scans kept in memory by db.get_scan in the website process (cells = rows x columns).
+SCAN_CACHE_CELLS = int(os.environ.get("WEB_SCAN_CACHE_CELLS", 3_000_000))
+# Seconds between checks for new data; when it arrives the main pages are rebuilt in
+# the background, so the first visitor after a scan doesn't wait.
+WARM_EVERY = int(os.environ.get("WEB_WARM_EVERY", 60))
 MAX_PROGRESS_IDS = 20
