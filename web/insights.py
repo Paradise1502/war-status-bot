@@ -172,18 +172,20 @@ async def teams(season, window):
 
 
 # ---------------------------------------------------------------------------
-# Matchups (like !matchups)
+# Zones: every alliance fights in every zone, with its own pairings and dates
 # ---------------------------------------------------------------------------
 
 SIDE_STATS = ["power", "kills", "deads", "healed", "mana", "merits", "enemy", "heal_mana"]
 
 
-async def matchups(season, window):
-    async def load():
-        cfg = data.season_cfg(season)
-        win = await data.scan_window(season, window)
-        out = {"error": win.get("error"), "label": win.get("label"), "zones": []}
+async def server_stats(season, window):
+    """Totals per server for a window, players with 50M+ highest power (like !matchups).
 
+    Kills, deads, healing and mana are scan gains; merits come from each server's export.
+    Returns (per_server, scan_window, merits_label).
+    """
+    async def load():
+        win = await data.scan_window(season, window)
         per_server = {}
         if "error" not in win:
             h, latest = lb.as_dicts(win["latest"])
@@ -224,28 +226,60 @@ async def matchups(season, window):
                 s["merits"] += get("Total Merits")
                 s["enemy"] += get("Enemy Merits")
                 s["heal_mana"] += data.healing_mana(get("T5 Healed"), get("T4 Healed"))
-        out["merits_label"] = merits_label
+        return per_server, win, merits_label
+    return await data.cached(("server_stats", season, window), load)
 
-        def side(servers):
-            total = {k: 0 for k in SIDE_STATS} | {"players": 0}
-            for srv in servers:
-                for k in total:
-                    total[k] += per_server.get(srv, {}).get(k, 0)
-            return {"servers": [{"id": s, **per_server.get(s, {})} for s in servers], **total}
 
-        names = ["Zone 2", "Zone 3", "Final zone"] if len(cfg["matchups"]) == 3 else []
-        scan_gains = (lb.materialize_gains(win["latest"], win["prev"], id_col="lord_id")
-                      if "error" not in win else None)
-        for i, (ours, theirs) in enumerate(cfg["matchups"]):
-            zone = {"name": names[i] if i < len(names) else f"Matchup {i + 1}",
-                    "ours": side(ours), "theirs": side(theirs)}
-            for key, servers in (("ours", ours), ("theirs", theirs)):
-                zone[key]["top_merits"] = await _top_merits(servers, season, window)
-                zone[key]["top_kills"] = _top_scan(scan_gains, servers, "units_killed")
-                zone[key]["tags"] = [lb.SERVER_NAMES.get(s, s) for s in servers]
-            out["zones"].append(zone)
-        return out
-    return await data.cached(("matchups", season, window), load)
+def _side(per_server, servers):
+    total = {k: 0 for k in SIDE_STATS} | {"players": 0}
+    for srv in servers:
+        for k in total:
+            total[k] += per_server.get(srv, {}).get(k, 0)
+    return {"servers": [{"id": s, "tag": lb.SERVER_NAMES.get(s, s), **per_server.get(s, {})} for s in servers],
+            "tags": [lb.SERVER_NAMES.get(s, s) for s in servers], **total}
+
+
+def _zone_table(per_server, servers):
+    """One row per alliance in the zone, best merits first; servers with no data are left out."""
+    rows = [_side(per_server, [s]) for s in servers]
+    rows = [r for r in rows if r["players"] or r["servers"][0].get("has_export")]
+    return sorted(rows, key=lambda e: (e["merits"], e["kills"]), reverse=True)
+
+
+async def zones_summary(season):
+    """Every zone with its fights' side totals, for the Overview cards."""
+    out = []
+    for z in data.season_zones(season):
+        per_server, win, _ = await server_stats(season, z["window"])
+        fights = [{"a": _side(per_server, a), "b": _side(per_server, b)} for a, b in z["fights"]]
+        everyone = _zone_table(per_server, z["servers"])
+        out.append({**z, "fights_stats": fights, "table": everyone, "error": win.get("error")})
+    return out
+
+
+async def zone_detail(season, zone):
+    """One zone: its fights, every alliance in it, top players and day-by-day trends."""
+    per_server, win, merits_label = await server_stats(season, zone["window"])
+    out = {"error": win.get("error"), "label": win.get("label"), "merits_label": merits_label}
+    out["fights"] = [{"a": _side(per_server, a), "b": _side(per_server, b)} for a, b in zone["fights"]]
+    out["table"] = _zone_table(per_server, zone["servers"])
+    out["top_merits"] = await _top_merits(zone["servers"], season, zone["window"], limit=10)
+    gains = (lb.materialize_gains(win["latest"], win["prev"], id_col="lord_id")
+             if "error" not in win else None)
+    out["top_kills"] = _top_scan(gains, zone["servers"], "units_killed", limit=10)
+    out["trends"] = []
+    for a, b in zone["fights"]:
+        t = await zone_trends(season, a, b)
+        def keep(rows):
+            # Only the zone's dates, counted from the zone's first day
+            rows = [r for r in rows if (not zone["start"] or r[0] >= zone["start"])
+                    and (not zone["end"] or r[0] <= zone["end"])]
+            if not rows or not zone["start"]:
+                return rows
+            d0, a0, b0 = rows[0]
+            return [(d, max(0, x - a0), max(0, y - b0)) for d, x, y in rows]
+        out["trends"].append({"merits": keep(t.get("merits", [])), "kills": keep(t.get("kills", []))})
+    return out
 
 
 async def _top_merits(servers, season, window, limit=5):

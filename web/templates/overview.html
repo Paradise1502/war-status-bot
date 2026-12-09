@@ -44,22 +44,28 @@
     <div class="value" {% if sc %}data-count title="{{ sc.sums.units_healed|full }}"{% endif %}>{{ sc.sums.units_healed|fmt if sc else '–' }}</div><div class="sub"></div></div>
 </div>
 
-{% if zones.zones %}
-<div class="section-title" data-enter="3"><h2>The front</h2><a class="more" href="/zones?season={{ season }}">All zones</a></div>
-<div class="grid cols-{{ [zones.zones|length, 3]|min }} mb" data-enter="3">
-  {% for z in zones.zones %}
-  <a class="panel zone-card" href="/zones?season={{ season }}&zone={{ loop.index0 }}">
+{% if zones %}
+<div class="section-title" data-enter="3"><h2>The zones</h2><a class="more" href="/zones?season={{ season }}">All zones</a></div>
+<div class="grid cols-{{ [zones|length, 3]|min }} mb" data-enter="3">
+  {% for z in zones %}
+  <a class="panel zone-card" href="/zones?season={{ season }}&zone={{ z.index }}">
     <div class="zname">{{ z.name }}</div>
-    <div class="sides"><span>{{ z.ours.tags|join(' · ') }}</span><span class="vs-mini">vs</span><span class="r">{{ z.theirs.tags|join(' · ') }}</span></div>
-    {% for key, label in [('merits', 'Merits'), ('kills', 'Kills'), ('power', 'Power')] %}
-      {% set a = z.ours[key] %}{% set b = z.theirs[key] %}{% set t = [a + b, 1]|max %}
+    <div class="faint" style="font-size:12px;margin:2px 0 12px">{{ z.label if z.start else 'Dates not set' }}{% if z.upcoming %} · starts soon{% endif %}</div>
+    {% if z.fights_stats %}
+      {% for f in z.fights_stats %}{% set a = f.a.merits %}{% set b = f.b.merits %}{% set t = [a + b, 1]|max %}
       <div class="mini-duel">
         <span class="l {% if a >= b and a %}lead{% endif %}">{{ a|fmt }}</span>
         <span class="split"><i class="us" style="width: {{ (100 * a / t)|round(1) if a + b else 50 }}%"></i><i class="them" style="width: {{ (100 * b / t)|round(1) if a + b else 50 }}%"></i></span>
         <span class="r {% if b > a %}lead{% endif %}">{{ b|fmt }}</span>
-        <small>{{ label }}</small>
+        <small>{{ f.a.tags|join(' · ') }} vs {{ f.b.tags|join(' · ') }} · merits</small>
       </div>
-    {% endfor %}
+      {% endfor %}
+    {% else %}
+      <ul class="zone-rank">
+        {% for r in z.table[:4] %}<li><span class="tag">{{ r.tags[0] }}</span><span class="v">{{ r.merits|fmt }}</span></li>{% endfor %}
+      </ul>
+      <small class="faint" style="font-size:11px">Everyone fights here · merits</small>
+    {% endif %}
   </a>
   {% endfor %}
 </div>
