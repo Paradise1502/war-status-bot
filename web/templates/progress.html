@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import icon, season_window, window_script %}
+{% from "_macros.html" import icon, season_window %}
 {% block title %}Progress{% endblock %}
 
 {% macro gain_tile(label, value, rank, of, extra='') %}
@@ -44,39 +44,9 @@
 <div class="groups-bar" data-groups>
   <span class="glabel">Saved groups</span>
   <span data-group-list></span>
-  {% if ids %}<button class="btn ghost" type="button" data-save-group style="min-height:30px;padding:4px 12px">Save these {{ ids|length }} as a group</button>{% endif %}
+  {% if ids %}<button class="btn ghost" type="button" data-save-group data-ids="{{ ids|join(',') }}" style="min-height:30px;padding:4px 12px">Save these {{ ids|length }} as a group</button>{% endif %}
   <span class="faint" data-group-empty style="font-size:12px">None yet. Show some players, then save them as a group.</span>
 </div>
-<script>
-/* Saved groups live in this browser (localStorage), one list per person's browser. */
-(function () {
-  var KEY = "nvr-progress-groups", bar = document.querySelector("[data-groups]");
-  var listEl = bar.querySelector("[data-group-list]"), empty = bar.querySelector("[data-group-empty]");
-  function load() { try { return JSON.parse(localStorage.getItem(KEY)) || []; } catch (e) { return []; } }
-  function save(g) { localStorage.setItem(KEY, JSON.stringify(g)); draw(); }
-  function draw() {
-    var groups = load(); listEl.innerHTML = ""; empty.hidden = groups.length > 0;
-    groups.forEach(function (g, i) {
-      var chip = document.createElement("span"); chip.className = "gchip";
-      var a = document.createElement("a"); a.textContent = g.name + " (" + g.ids.length + ")";
-      var params = new URLSearchParams(location.search); params.set("ids", g.ids.join(",")); params.delete("format");
-      a.href = "/progress?" + params.toString();
-      var x = document.createElement("button"); x.type = "button"; x.textContent = "×"; x.title = "Delete " + g.name;
-      x.setAttribute("aria-label", "Delete group " + g.name);
-      x.addEventListener("click", function () { var all = load(); all.splice(i, 1); save(all); });
-      chip.appendChild(a); chip.appendChild(x); listEl.appendChild(chip);
-    });
-  }
-  var btn = bar.querySelector("[data-save-group]");
-  if (btn) btn.addEventListener("click", function () {
-    var name = (window.prompt("Name for this group (e.g. Officers, Rally squad):") || "").trim();
-    if (!name) return;
-    var ids = {{ ids|tojson }}, all = load().filter(function (g) { return g.name !== name; });
-    all.push({ name: name.slice(0, 30), ids: ids }); save(all);
-  });
-  draw();
-})();
-</script>
 
 {% if request.query_params.get("nolink") %}<div class="notice">Your Discord account isn't linked to a lord ID yet. Type <code>!link &lt;your lord ID&gt;</code> in Discord, then My page opens your own stats.</div>{% endif %}
 {% if not ids %}
@@ -166,5 +136,4 @@
   <p class="fine">{{ p.id }}{% if p.name %} ({{ p.name }}){% endif %}: {{ p.notes|join(' ') }}</p>
   {% endfor %}
 {% endif %}
-{{ window_script() }}
 {% endblock %}

@@ -206,6 +206,8 @@ async def log_login(user, level, result):
 async def create_session(user, level):
     token = secrets.token_urlsafe(32)
     expires = datetime.now(timezone.utc) + timedelta(days=config.SESSION_DAYS)
+    # Expired logins are of no use to anyone: clear them out while we are here
+    await _write("DELETE FROM web_sessions WHERE expires_at < now()")
     await _write(
         """INSERT INTO web_sessions (token_hash, user_id, username, avatar, level, expires_at)
            VALUES ($1, $2, $3, $4, $5, $6)""",
