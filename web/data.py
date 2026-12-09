@@ -81,17 +81,47 @@ def season_cfg(season):
         "end": cfg.get("end"),
         "home": cfg.get("home", "375"),
         "matchups": cfg.get("matchups", []),
+        "zones": cfg.get("zones", []),
     }
 
 
 def season_servers(season):
-    """Home server first, then our side, then every other server in the season's matchups."""
+    """Home server first, then every other server in the season's zones and matchups."""
     cfg = season_cfg(season)
     out = [cfg["home"]]
-    for ours, theirs in cfg["matchups"]:
+    pairs = list(cfg["matchups"]) + [f for z in cfg["zones"] for f in z.get("fights", [])]
+    for ours, theirs in pairs:
         for s in list(ours) + list(theirs):
             if s not in out:
                 out.append(s)
+    return out
+
+
+def season_zones(season):
+    """The season's zones for the website: name, dates, fights and every server taking part.
+
+    A zone without fights (the Final Zone) holds every server of the season.
+    The window is the zone's own time frame; without dates it is the whole season.
+    """
+    out = []
+    today = date.today()
+    for i, z in enumerate(season_cfg(season)["zones"]):
+        fights = [(list(a), list(b)) for a, b in z.get("fights", [])]
+        servers = []
+        for a, b in fights:
+            servers += [s for s in a + b if s not in servers]
+        if not servers:
+            servers = season_servers(season)
+        start, end = z.get("start"), z.get("end")
+        if start and end:
+            window, label = f"{start}..{end}", f"{start:%d %b} to {end:%d %b}"
+        elif start:
+            window, label = start.isoformat(), f"From {start:%d %b}"
+        else:
+            window, label = "season", "Dates not set yet, so this shows the whole season"
+        out.append({"index": i, "name": z["name"], "start": start, "end": end, "fights": fights,
+                    "servers": servers, "everyone": not fights, "window": window, "label": label,
+                    "upcoming": bool(start and start > today)})
     return out
 
 

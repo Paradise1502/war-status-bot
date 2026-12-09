@@ -570,3 +570,11 @@ select, input[type=text], input[type=date], textarea { font-family: var(--body);
 .gchip button:hover { color: var(--bad); }
 .search.add { width: 280px; }
 
+
+/* Zones: every-alliance table and Final Zone card */
+tr.home-row td { background: rgba(217,174,90,.07); }
+tr.home-row td:first-child { box-shadow: inset 2px 0 0 var(--gold); }
+.zone-rank { list-style: none; margin: 0 0 8px; padding: 0; }
+.zone-rank li { display: flex; justify-content: space-between; align-items: center; padding: 5px 0; border-bottom: 1px solid rgba(217,174,90,.07); }
+.zone-rank .v { font-stretch: 112%; font-weight: 600; }
+.hero-side .seg { align-self: flex-end; }

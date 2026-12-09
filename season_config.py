@@ -92,6 +92,14 @@ SEASON_CONFIG = {
             (["756"], ["341"]),
             (["5"],   ["320"]),
         ],
+        # Website zone pages (Felix 2026-12-09). Zone 3 and Final Zone not filled in yet.
+        "zones": [
+            {"name": "Zone 2", "start": None, "end": None, "fights": [
+                (["5"],   ["357"]),     # OMG vs YSS
+                (["375"], ["320"]),     # NVR vs EVG
+                (["756"], ["341"]),     # SAB vs NW:E
+            ]},
+        ],
     },
 
     "sos8": {
@@ -115,6 +123,21 @@ SEASON_CONFIG = {
             (["375", "345"], ["60", "620"]),                        # Zone 2: NVR + 45VV  vs  DICE + PGD
             (["375", "345"], ["269", "283"]),                       # Zone 3: NVR + 45VV  vs  TWSK + RFF
             (["375", "345", "320", "719"], ["60", "620", "269", "283"]),  # Final Zone: Summoners vs Hunters
+        ],
+        # Website zone pages (Felix 2026-12-09): every alliance fights in every zone,
+        # each zone has its own pairings and time frame. A zone without fights
+        # (the Final Zone) is everyone in the season. start/end = the zone's dates;
+        # None means "not set yet" and the page uses the whole season.
+        "zones": [
+            {"name": "Zone 2", "start": None, "end": None, "fights": [
+                (["375", "345"], ["60", "620"]),    # NVR + 45VV  vs  DICE + PGD
+                (["269", "283"], ["320", "719"]),   # TWSK + RFF  vs  EVG + DL19
+            ]},
+            {"name": "Zone 3", "start": None, "end": None, "fights": [
+                (["375", "345"], ["269", "283"]),   # NVR + 45VV  vs  TWSK + RFF
+                (["320", "719"], ["60", "620"]),    # EVG + DL19  vs  DICE + PGD
+            ]},
+            {"name": "Final zone", "start": None, "end": None, "fights": []},
         ],
     },
 

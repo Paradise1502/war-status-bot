@@ -245,7 +245,7 @@ async def overview_page(request: Request):
     if cfg["start"] and cfg["end"]:
         total_days = (cfg["end"] - cfg["start"]).days + 1
         day = min(max((today - cfg["start"]).days + 1, 0), total_days)
-    zones = await insights.matchups(ctx["season"], "season")
+    zones = await insights.zones_summary(ctx["season"])
     moves = await data.movers(ctx["season"])
     return page(request, "overview.html", user, "overview", info=info, zones=zones, moves=moves,
                 day=day, total_days=total_days, **ctx)
@@ -395,25 +395,24 @@ async def zones_page(request: Request):
     if not user:
         return to_login()
     ctx = await season_context(request)
-    info = await insights.matchups(ctx["season"], ctx["window"])
+    zones = data.season_zones(ctx["season"])
     try:
-        zone_index = int(request.query_params.get("zone", "0"))
+        zone_index = int(request.query_params.get("zone", "-1"))
     except ValueError:
-        zone_index = 0
-    if not 0 <= zone_index < len(info["zones"]):
-        zone_index = 0
-    zone = info["zones"][zone_index] if info["zones"] else None
-    trend_charts = []
+        zone_index = -1
+    if not 0 <= zone_index < len(zones):
+        # Default: the zone being fought now (the last one that has started), else the first
+        started = [z for z in zones if z["start"] and not z["upcoming"]]
+        zone_index = started[-1]["index"] if started else 0
+    zone = zones[zone_index] if zones else None
+    detail, trend_charts = None, []
     if zone:
-        ours, theirs = data.season_cfg(ctx["season"])["matchups"][zone_index]
-        trends = await insights.zone_trends(ctx["season"], ours, theirs)
-        trend_charts = [
-            ("Merits, season to date", "From each server's merits export",
-             charts.duel_chart(trends.get("merits", []), label="Merits by day")),
-            ("Kills since the first scan", "From the daily scans",
-             charts.duel_chart(trends.get("kills", []), label="Kills by day")),
-        ]
-    return page(request, "zones.html", user, "zones", info=info, zone=zone,
+        detail = await insights.zone_detail(ctx["season"], zone)
+        for (a, b), t in zip(zone["fights"], detail["trends"]):
+            label = " vs ".join(" · ".join(lb.SERVER_NAMES.get(s, s) for s in side) for side in (a, b))
+            trend_charts.append((label, charts.duel_chart(t["merits"], label=f"Merits by day, {label}"),
+                                 charts.duel_chart(t["kills"], label=f"Kills by day, {label}")))
+    return page(request, "zones.html", user, "zones", zones=zones, zone=zone, detail=detail,
                 zone_index=zone_index, trend_charts=trend_charts, **ctx)
 
 
