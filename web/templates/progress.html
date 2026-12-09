@@ -15,6 +15,7 @@
 {% endmacro %}
 
 {% block content %}
+<div data-swap>
 <section class="hero" data-enter>
   <div>
     <div class="eyebrow">{% if result and result.players|length == 1 %}One player{% elif result %}{{ result.players|length }} players head to head{% else %}Compare players{% endif %}</div>
@@ -136,4 +137,5 @@
   <p class="fine">{{ p.id }}{% if p.name %} ({{ p.name }}){% endif %}: {{ p.notes|join(' ') }}</p>
   {% endfor %}
 {% endif %}
+</div>
 {% endblock %}

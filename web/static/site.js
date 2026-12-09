@@ -58,7 +58,7 @@
 })();
 /* Player search: type a name or lord ID, pick a result. data-search="go" opens the
    player page; data-search="add" adds the ID to the field named in data-target. */
-document.querySelectorAll("[data-search]").forEach(function (box) {
+function initSearch(root) { root.querySelectorAll("[data-search]").forEach(function (box) {
   var input = box.querySelector("input"), list = box.querySelector(".search-results"), timer, items = [], pos = -1;
   var season = input.dataset.season || new URLSearchParams(location.search).get("season") || "";
   function pick(it) {
@@ -114,7 +114,8 @@ document.querySelectorAll("[data-search]").forEach(function (box) {
   });
   input.addEventListener("blur", function () { setTimeout(close, 120); });
   input.addEventListener("focus", function () { if (items.length) draw(); });
-});
+}); }
+initSearch(document);
 /* Filter forms apply as soon as a choice changes: no Show button to press.
    Custom dates wait until a From date is picked; typed text waits for its button. */
 document.querySelectorAll("form[data-live]").forEach(function (f) {
@@ -129,18 +130,19 @@ document.querySelectorAll("form[data-live]").forEach(function (f) {
 });
 window.addEventListener("pageshow", function () { document.body.classList.remove("loading"); });
 /* "Copy for Discord": put a button's data-copy text on the clipboard */
-document.querySelectorAll("[data-copy]").forEach(function (b) {
-  b.addEventListener("click", function () {
+document.addEventListener("click", function (e) {
+  var b = e.target.closest && e.target.closest("[data-copy]");
+  if (b) {
     var done = function () { var t = b.textContent; b.textContent = "Copied"; setTimeout(function () { b.textContent = t; }, 1500); };
     if (navigator.clipboard) navigator.clipboard.writeText(b.dataset.copy).then(done);
-  });
+  }
 });
 /* Season pickers that apply right away */
 document.querySelectorAll("[data-autosubmit]").forEach(function (s) {
   s.addEventListener("change", function () { s.form.submit(); });
 });
 /* Saved groups live in this browser (localStorage), one list per person's browser. */
-(function () {
+function initGroups() {
   var KEY = "nvr-progress-groups", bar = document.querySelector("[data-groups]");
   if (!bar) return;
   var listEl = bar.querySelector("[data-group-list]"), empty = bar.querySelector("[data-group-empty]");
@@ -150,7 +152,7 @@ document.querySelectorAll("[data-autosubmit]").forEach(function (s) {
     var groups = load(); listEl.innerHTML = ""; empty.hidden = groups.length > 0;
     groups.forEach(function (g, i) {
       var chip = document.createElement("span"); chip.className = "gchip";
-      var a = document.createElement("a"); a.textContent = g.name + " (" + g.ids.length + ")";
+      var a = document.createElement("a"); a.setAttribute("data-prefetch", ""); a.textContent = g.name + " (" + g.ids.length + ")";
       var params = new URLSearchParams(location.search); params.set("ids", g.ids.join(",")); params.delete("format");
       a.href = "/progress?" + params.toString();
       var x = document.createElement("button"); x.type = "button"; x.textContent = "×"; x.title = "Delete " + g.name;
@@ -167,7 +169,8 @@ document.querySelectorAll("[data-autosubmit]").forEach(function (s) {
     all.push({ name: name.slice(0, 30), ids: ids }); save(all);
   });
   draw();
-})();
+}
+initGroups();
 /* Show the date fields only for "Custom dates" */
 document.querySelectorAll("[data-window]").forEach(function (sel) {
   sel.addEventListener("change", function () {
@@ -178,7 +181,7 @@ document.querySelectorAll("[data-window]").forEach(function (sel) {
 document.querySelectorAll("form[data-confirm]").forEach(function (f) {
   f.addEventListener("submit", function (e) { if (!confirm(f.dataset.confirm)) e.preventDefault(); });
 });
-/* Leaderboards switch in place: picking a board or a filter fetches the new page and
+/* Leaderboards, Zones, Sun vs Moon and Progress switch in place: picking a board or a filter fetches the new page and
    swaps only the [data-swap] area, so the page does not reload, the entrance animations
    do not replay and the embers keep going. Hovering a board starts loading it early. */
 (function () {
@@ -207,6 +210,7 @@ document.querySelectorAll("form[data-confirm]").forEach(function (f) {
       if (!next) throw new Error("no swap area");
       next.querySelectorAll("[data-enter]").forEach(function (el) { el.removeAttribute("data-enter"); });
       area.innerHTML = next.innerHTML;
+      initSearch(area); initGroups();
       document.title = doc.title;
       if (push) history.pushState({ swap: true }, "", url);
       document.body.classList.remove("loading");

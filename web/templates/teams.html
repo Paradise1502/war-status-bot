@@ -2,6 +2,7 @@
 {% from "_macros.html" import icon, season_window, rank_cell, player_cell %}
 {% block title %}Sun vs Moon{% endblock %}
 {% block content %}
+<div data-swap>
 <section class="hero" data-enter>
   <div>
     <div class="eyebrow">NVR's two teams{% if info.label %} · {{ info.label }}{% endif %}</div>
@@ -53,4 +54,5 @@
 <p class="fine">On the roster but not in both scans for this window ({{ info.missing|length }}): {{ info.missing|join(', ') }}</p>
 {% endif %}
 {% endif %}
+</div>
 {% endblock %}
