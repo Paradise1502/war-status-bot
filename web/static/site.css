@@ -506,3 +506,19 @@ td.n.big { font-size: 17px; }
   #embers { display: none; }
 }
 select, input[type=text], input[type=date], textarea { font-family: var(--body); }
+
+/* Leaderboard list: clear section headings with dividers */
+.boards { padding: 8px 10px; }
+.bgroup { padding: 12px 0 10px; }
+.bgroup + .bgroup { border-top: 1px solid var(--line-strong); }
+.boards .bgroup h3 {
+  display: flex; align-items: center; gap: 10px; margin: 0 10px 8px;
+  font-family: var(--body); font-stretch: 112%; font-size: 13px; font-weight: 700;
+  letter-spacing: .04em; text-transform: uppercase; color: var(--gold-hi);
+}
+.boards .bgroup h3::before { content: ""; width: 7px; height: 7px; flex: none; background: var(--ember); transform: rotate(45deg); box-shadow: 0 0 8px var(--ember); }
+.boards .bgroup h3::after { content: ""; flex: 1; height: 1px; background: linear-gradient(90deg, rgba(217,174,90,.35), transparent); }
+.boards .bgroup a { padding-left: 27px; color: #cfc4ae; font-size: 14px; }
+.boards .bgroup a:hover { padding-left: 30px; }
+.bgroup.open { background: linear-gradient(90deg, rgba(240,122,44,.06), transparent 70%); }
+
