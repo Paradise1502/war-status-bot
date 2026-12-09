@@ -10,9 +10,9 @@
   </div>
   {% if not info.error %}<div class="hero-side"><a class="btn ghost" href="{{ request.url.include_query_params(format='csv') }}">{{ icon('download') }}Download CSV</a></div>{% endif %}
 </section>
-<form class="panel filters mb" method="get" data-enter="2">
+<form class="panel filters mb" method="get" data-enter="2" data-live>
   {{ season_window(seasons, season, window_choices, window_choice, date_from, date_to) }}
-  <button class="btn" type="submit">Show</button>
+  <noscript><button class="btn" type="submit">Show</button></noscript>
 </form>
 {% if info.error %}<div class="notice">{{ info.error }}</div>{% else %}
 {% set sun = info.teams.Sun %}{% set moon = info.teams.Moon %}

@@ -370,9 +370,14 @@ async def leaderboards_page(request: Request):
 
     shown = result.get("entries", [])[:limit]
     top_value = max((e["value"] for e in shown), default=0) or 1
+    # Always mark the player's own row; mark our server's players only when the
+    # board mixes servers (on NVR's own board that would mark every row).
+    me_id = await auth.linked_lord_id(user["user_id"])
+    home = data.season_cfg(ctx["season"])["home"]
     return page(request, "leaderboards.html", user, "leaderboards",
                 board=board, groups=boards.groups(), result=result, shown=shown,
                 top_value=top_value, server=server, servers=servers, top=top, limit=limit,
+                me_id=str(me_id) if me_id else None, mark_home=home if server == "all" else None,
                 **ctx)
 
 

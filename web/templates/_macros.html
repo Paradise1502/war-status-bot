@@ -58,13 +58,16 @@
 
 {% macro rank_cell(i) %}<td class="rank">{% if i <= 3 %}<span class="medal m{{ i }}">{{ i }}</span>{% else %}{{ i }}{% endif %}</td>{% endmacro %}
 
-{% macro player_cell(e, season) %}
+{% macro player_cell(e, season, me_id=None) %}
 <td><div class="who-cell">
-  {% if e.alliance %}<span class="tag">{{ e.alliance }}</span>{% endif %}
-  <div><a href="/player/{{ e.lord_id }}?season={{ season }}">{{ e.name }}</a>
-  <small>{{ e.lord_id }}{% if e.server %} · {{ e.server|server }}{% endif %}</small></div>
+  <div><a href="/player/{{ e.lord_id }}?season={{ season }}">{{ e.name }}</a>{% if me_id and e.lord_id|string == me_id %}<span class="you">You</span>{% endif %}
+  <small>{% if e.server %}<b class="srv">{{ e.server|server }}</b> · {% elif e.alliance %}<b class="srv">{{ e.alliance }}</b> · {% endif %}{{ e.lord_id }}</small></div>
 </div></td>
 {% endmacro %}
+
+{% macro row_class(e, me_id=None, mark_home=None) -%}
+{%- if me_id and e.lord_id|string == me_id %}me-row{% elif mark_home and e.server|string == mark_home %}home-row{% endif -%}
+{%- endmacro %}
 
 {% macro top_list(entries, season, empty) %}
 {% if entries %}
