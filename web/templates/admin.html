@@ -1,34 +1,34 @@
 {% extends "base.html" %}
 {% block title %}Login log{% endblock %}
 {% block content %}
-<div class="head">
-  <div><h1>Login log</h1><p>Only you can see this page.</p></div>
-  <form method="post" action="/admin/logout-all" onsubmit="return confirm('Log out everyone, including you?')">
+<section class="hero" data-enter>
+  <div><div class="eyebrow">Admin only</div><h1>Login log</h1><p>Only you can see this page.</p></div>
+  <form class="hero-side" method="post" action="/admin/logout-all" onsubmit="return confirm('Log out everyone, including you?')">
     <button class="btn ghost" type="submit">Log out everyone</button>
   </form>
-</div>
-<div class="grid" style="grid-template-columns: 1fr 1.4fr; align-items:start">
+</section>
+<div class="grid" style="grid-template-columns: 1fr 1.4fr; align-items:start" data-enter="2">
   <div class="grid">
-    <section class="card">
-      <div class="card-head"><h2>Logged in now</h2><span class="faint">{{ sessions|length }}</span></div>
-      <table class="compact">
+    <section class="panel lit">
+      <div class="panel-head"><h2>Logged in now</h2><span class="faint">{{ sessions|length }}</span></div>
+      <table>
         <thead><tr><th>Who</th><th>Role</th><th>Last seen</th></tr></thead>
         <tbody>{% for s in sessions %}<tr><td>{{ s.username }}</td><td class="muted">{{ s.level }}</td><td class="muted">{{ s.checked_at.strftime('%d %b %H:%M') }} UTC</td></tr>
         {% else %}<tr><td class="muted" colspan="3">Nobody.</td></tr>{% endfor %}</tbody>
       </table>
     </section>
-    <section class="card">
-      <div class="card-head"><h2>Who has used the site</h2></div>
-      <table class="compact">
+    <section class="panel">
+      <div class="panel-head"><h2>Who has used the site</h2></div>
+      <table>
         <thead><tr><th>Who</th><th class="num">Logins</th><th>Last login</th></tr></thead>
-        <tbody>{% for p in people %}<tr><td>{{ p.username }}</td><td class="num">{{ p.logins }}</td><td class="muted">{{ p.last.strftime('%d %b %H:%M') }} UTC</td></tr>
+        <tbody>{% for p in people %}<tr><td>{{ p.username }}</td><td class="n">{{ p.logins }}</td><td class="muted">{{ p.last.strftime('%d %b %H:%M') }} UTC</td></tr>
         {% else %}<tr><td class="muted" colspan="3">Nobody yet.</td></tr>{% endfor %}</tbody>
       </table>
     </section>
   </div>
-  <section class="card">
-    <div class="card-head"><h2>Every login attempt</h2><span class="faint">newest first</span></div>
-    <table class="compact">
+  <section class="panel">
+    <div class="panel-head"><h2>Every login attempt</h2><span class="faint">newest first</span></div>
+    <table>
       <thead><tr><th>When (UTC)</th><th>Who</th><th>Discord ID</th><th>Role</th><th>Result</th></tr></thead>
       <tbody>{% for r in log_rows %}
         <tr><td class="muted">{{ r.at.strftime('%d %b %H:%M') }}</td><td>{{ r.username }}</td><td class="faint">{{ r.user_id }}</td><td class="muted">{{ r.level or 'none' }}</td>

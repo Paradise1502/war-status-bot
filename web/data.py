@@ -101,6 +101,10 @@ def server_label(server):
 
 async def seasons():
     """Seasons from SEASON_CONFIG, newest first, with how much data each has."""
+    return await cached(("seasons",), _load_seasons)
+
+
+async def _load_seasons():
     async with db.pool().acquire() as conn:
         rows = await conn.fetch(
             "SELECT season, count(*) AS n, min(scan_date) AS first, max(scan_date) AS last "
@@ -123,8 +127,19 @@ async def seasons():
     return out
 
 
-def pick_season(requested):
-    return requested if requested in SEASON_CONFIG else DEFAULT_SEASON
+def pick_season(requested, season_list=None):
+    """The requested season, else the default season if it has data, else the newest with data.
+
+    season_list is seasons()'s result. Without it the default season is used.
+    """
+    if requested in SEASON_CONFIG:
+        return requested
+    if season_list:
+        with_data = [s["key"] for s in season_list if s["scans"] or s["last_export"]]
+        if DEFAULT_SEASON in with_data or not with_data:
+            return DEFAULT_SEASON
+        return with_data[0]
+    return DEFAULT_SEASON
 
 
 # ---------------------------------------------------------------------------
@@ -461,7 +476,8 @@ async def progress(season, window, ids):
 
         for lid in ids:
             p = {"id": lid, "found": False, "name": None, "alliance": "", "server": "",
-                 "scan": {}, "scan_rank": {}, "merits": {}, "merits_rank": {}, "notes": []}
+                 "scan": {}, "scan_rank": {}, "merits": {}, "merits_rank": {}, "notes": [],
+                 "scan_of": 0, "merits_of": 0}
             row = latest_map.get(lid)
             if row is not None:
                 p.update(found=True, name=row.get(c_name) or "?", alliance=row.get(c_tag, ""),
@@ -474,6 +490,7 @@ async def progress(season, window, ids):
                     p["power_change"] = p["power"] - lb.to_int(base.get(c_hp, 0))
                     table = gains_for(p["server"])
                     p["scan"] = table.get(lid, {})
+                    p["scan_of"] = len(table)
                     for key, _, _ in SCAN_ROWS:
                         p["scan_rank"][key] = _rank({k: v[key] for k, v in table.items()}, lid)
             elif "error" not in win:
@@ -494,6 +511,7 @@ async def progress(season, window, ids):
                     pool = [r for r in mrows if lb.to_int(r.get(c_mpow, 0)) >= MIN_POWER]
                     if me not in pool:
                         pool.append(me)
+                    p["merits_of"] = len(pool)
                     for key, _, spec in MERIT_ROWS:
                         def value(r, spec=spec):
                             get = lambda c: lb.to_int(r.get(mcol(c), 0))

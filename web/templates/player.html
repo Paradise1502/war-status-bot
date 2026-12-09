@@ -1,60 +1,83 @@
 {% extends "base.html" %}
+{% from "_macros.html" import icon, season_select %}
 {% block title %}{{ info.name or info.id }}{% endblock %}
 {% block content %}
-{% if not info.found %}
-<div class="head"><div><h1>Player {{ info.id }}</h1></div></div>
-<div class="notice">{{ info.id }} isn't in any scan or merits export for this season yet.</div>
-{% else %}
-<div class="head">
+<section class="hero" data-enter>
   <div>
-    <h1>{% if info.alliance %}<span class="tag" style="font-family:Inter;font-size:13px;vertical-align:middle">{{ info.alliance }}</span>{% endif %}{{ info.name }}</h1>
-    <p>{{ info.id }} · {{ info.server|server }}{% if info.team %} · Team <strong class="team-{{ info.team|lower }}">{{ info.team }}</strong>{% endif %}</p>
+    <div class="eyebrow">{% if active == 'me' %}My page{% else %}Player{% endif %}{% if info.server %} · {{ info.server|server }}{% endif %}</div>
+    <h1>{{ info.name if info.found else 'Player ' ~ info.id }}</h1>
+    <p>{{ info.id }}{% for s in seasons if s.key == season %} · {{ s.label }}{% endfor %}</p>
   </div>
-  <form class="filters" method="get" style="margin:0">
-    <label>Season
-      <select name="season" onchange="this.form.submit()">
-        {% for s in seasons %}<option value="{{ s.key }}" {% if s.key == season %}selected{% endif %}>{{ s.label }}</option>{% endfor %}
-      </select>
-    </label>
-    <a class="btn ghost" href="/progress?season={{ season }}&ids={{ info.id }}">Progress for a window</a>
+  <form class="filters hero-side" method="get">
+    {{ season_select(seasons, season) }}
+    <noscript><button class="btn" type="submit">Show</button></noscript>
+    {% if info.found %}<a class="btn ghost" href="/progress?season={{ season }}&ids={{ info.id }}">{{ icon('progress') }}Progress for a window</a>{% endif %}
   </form>
+</section>
+
+{% if not info.found %}
+<div class="panel lit" data-enter="2">
+  <h2>{{ info.id }} has no data in this season</h2>
+  {% if elsewhere %}
+  <p class="muted">This player is in these seasons. Pick one to see their stats:</p>
+  <div class="seg">{% for s in elsewhere %}<a href="?season={{ s.key }}">{{ s.label }}</a>{% endfor %}</div>
+  {% else %}
+  <p class="muted">This lord ID isn't in any scan or merits export yet. Scans arrive once a day, so a new player shows up the day after their first scan.</p>
+  {% endif %}
 </div>
-
-<div class="grid kpis" style="grid-template-columns:repeat(4,1fr)">
-  <div class="card kpi hl"><div class="label">Highest power</div><div class="value" title="{{ info.highest_power|full }}">{{ info.highest_power|fmt }}</div>
-    <div class="sub">{% if info.power is defined %}{{ info.power|fmt }} now{% endif %}</div></div>
-  {% set sh = info.scan_history %}{% set mh = info.merits_history %}
-  <div class="card kpi"><div class="label">Mana gathered this season</div>
-    <div class="value">{% if sh|length > 1 %}{{ (sh[-1].mana - sh[0].mana)|fmt }}{% else %}–{% endif %}</div>
-    <div class="sub">{% if sh|length > 1 %}{{ (sh[-1].mana - sh[0].mana)|dollars }}{% endif %}</div></div>
-  <div class="card kpi"><div class="label">Mana used (healing)</div>
-    <div class="value">{% if mh %}{{ mh[-1].heal_mana|fmt }}{% else %}–{% endif %}</div>
-    <div class="sub">{% if mh %}{{ mh[-1].heal_mana|dollars }}{% endif %}</div></div>
-  <div class="card kpi"><div class="label">Merits</div>
-    <div class="value">{% if mh %}{{ mh[-1].merits|fmt }}{% else %}–{% endif %}</div>
-    <div class="sub">{% if mh %}{{ mh[-1].enemy|fmt }} enemy{% endif %}</div></div>
-</div>
-
-{% if info.dead_req %}
-<div class="notice">Dead requirement: {{ info.season_deads|default(0)|fmt }} of {{ info.dead_req|fmt }} ({{ ((info.season_deads|default(0)) / info.dead_req * 100)|round|int }}%).</div>
-{% endif %}
-
-<div class="grid" style="grid-template-columns: 1.6fr 1fr; align-items:start">
-  <div class="grid two">
-    {% for label, svg in charts %}
-    <section class="card"><h2>{{ label }}</h2>{{ svg }}</section>
-    {% endfor %}
+{% else %}
+{% set sh = info.scan_history %}{% set mh = info.merits_history %}
+<div class="pcard" data-enter="2">
+  <div class="panel lit ident">
+    <div class="shield {% if info.team == 'Moon' %}moon{% endif %}"><span>{{ (info.alliance or info.name or '?')[:4] }}</span></div>
+    <div class="pname">{{ info.name }}</div>
+    <div class="meta">{{ info.id }} · {{ info.server|server }}</div>
+    <div class="chips">
+      {% if info.alliance %}<span class="chip">{{ info.alliance }}</span>{% endif %}
+      {% if info.team %}<span class="chip {% if info.team == 'Moon' %}moon{% endif %}">Team {{ info.team }}</span>{% endif %}
+    </div>
+    <div class="power"><b data-count>{{ info.highest_power|fmt }}</b><small>Highest power</small>
+      {% if info.power is defined %}<div class="faint" style="margin-top:6px">{{ info.power|fmt }} power now</div>{% endif %}
+    </div>
   </div>
-  <section class="card">
-    <div class="card-head"><h2>Ranks this season</h2><span class="faint" style="font-size:12px">{{ info.server|server }}, all players</span></div>
-    <table class="compact"><tbody>
-      {% for r in info.ranks %}
-      <tr><td><a href="/leaderboards?season={{ season }}&board={{ r.board.key }}&server={{ info.server }}">{{ r.board.title }}</a></td>
-          <td class="num">{{ r.value|fmt }}</td>
-          <td class="num"><strong {% if r.rank <= 10 %}style="color:var(--gold-hi)"{% endif %}>#{{ r.rank }}</strong> <span class="faint">/ {{ r.of }}</span></td></tr>
-      {% else %}<tr><td class="muted">No ranks yet.</td></tr>{% endfor %}
-    </tbody></table>
-  </section>
+  <div>
+    <div class="gains mb" style="grid-template-columns: repeat(4, 1fr)">
+      <div class="panel gain"><div class="label">Mana gathered</div>
+        <div class="value" {% if sh|length > 1 %}data-count{% endif %}>{% if sh|length > 1 %}{{ (sh[-1].mana - sh[0].mana)|fmt }}{% else %}–{% endif %}</div>
+        <div class="foot"><span>{% if sh|length > 1 %}{{ (sh[-1].mana - sh[0].mana)|dollars }} worth{% else %}Needs two scans{% endif %}</span></div></div>
+      <div class="panel gain"><div class="label">Mana used on healing</div>
+        <div class="value" {% if mh %}data-count{% endif %}>{% if mh %}{{ mh[-1].heal_mana|fmt }}{% else %}–{% endif %}</div>
+        <div class="foot"><span>{% if mh %}{{ mh[-1].heal_mana|dollars }} worth{% else %}Needs a merits export{% endif %}</span></div></div>
+      <div class="panel gain"><div class="label">Merits</div>
+        <div class="value" {% if mh %}data-count{% endif %}>{% if mh %}{{ mh[-1].merits|fmt }}{% else %}–{% endif %}</div>
+        <div class="foot"><span>{% if mh %}{{ mh[-1].enemy|fmt }} from enemies{% endif %}</span></div></div>
+      <div class="panel gain"><div class="label">Deads this season</div>
+        <div class="value" {% if sh|length > 1 %}data-count{% endif %}>{% if sh|length > 1 %}{{ (sh[-1].deads - sh[0].deads)|fmt }}{% else %}–{% endif %}</div>
+        <div class="foot"><span>{% if info.dead_req %}Requirement {{ info.dead_req|fmt }}{% endif %}</span>
+          {% if info.dead_req %}<span class="rankpill {% if (info.season_deads|default(0)) >= info.dead_req %}top{% endif %}">{{ ((info.season_deads|default(0)) / info.dead_req * 100)|round|int }}%</span>{% endif %}</div>
+        {% if info.dead_req %}<div class="pct"><i style="width: {{ [100 * (info.season_deads|default(0)) / info.dead_req, 100]|min|round(1) }}%"></i></div>{% endif %}
+      </div>
+    </div>
+    <section class="panel">
+      <div class="panel-head"><h2>Ranks this season</h2><span class="faint">{{ info.server|server }}, all players</span></div>
+      <div class="rank-grid">
+        {% for r in info.ranks %}
+        <a class="rank-row" href="/leaderboards?season={{ season }}&board={{ r.board.key }}&server={{ info.server }}">
+          <span class="t">{{ r.board.title }}</span>
+          <span class="v">{{ r.value|fmt }}</span>
+          <span class="rankpill {% if r.rank <= 10 %}top{% endif %}">#{{ r.rank }}</span><span class="rk">of {{ r.of }}</span>
+        </a>
+        {% else %}<p class="muted">No ranks yet.</p>{% endfor %}
+      </div>
+    </section>
+  </div>
+</div>
+
+<div class="section-title" data-enter="3"><h2>Over the season</h2><span class="faint">One point per daily scan or merits export</span></div>
+<div class="grid cols-3" data-enter="3">
+  {% for label, svg in charts %}
+  <section class="panel {% if loop.first %}chart-wide{% endif %}"><h3>{{ label }}</h3>{{ svg }}</section>
+  {% endfor %}
 </div>
 {% endif %}
 {% endblock %}

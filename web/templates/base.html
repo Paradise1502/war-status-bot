@@ -1,53 +1,118 @@
-<!DOCTYPE html>
+{% from "_macros.html" import icon %}<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=1200">
   <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#0b0907">
   <title>{% block title %}NVR Stats{% endblock %} · NVR Stats</title>
   <link rel="icon" href="/static/favicon.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Inter:wght@400;500;600;700&display=swap">
-  <link rel="stylesheet" href="/static/site.css">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Cinzel:wght@600;700&family=Inter:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="/static/site.css?v=3">
 </head>
 <body>
+<a class="skip" href="#main">Skip to content</a>
+<canvas id="embers" aria-hidden="true"></canvas>
 {% block body %}
-<div class="shell">
-  <aside class="side">
-    <div class="brand">
-      <img src="/static/nvr-crest.png" alt="" width="44" height="44">
-      <div><div class="display">NVR Stats</div><small>Never Rivaled</small></div>
-    </div>
-    <nav class="nav" aria-label="Main">
-      <a href="/?season={{ season }}" {% if active == 'overview' %}aria-current="page"{% endif %}>Overview</a>
-      <a href="/leaderboards?season={{ season }}" {% if active == 'leaderboards' %}aria-current="page"{% endif %}>Leaderboards</a>
-      <a href="/leaderboards?season={{ season }}&board=infantry" {% if active == 'troops' %}aria-current="page"{% endif %}>Troop merits</a>
-      <a href="/progress?season={{ season }}" {% if active == 'progress' %}aria-current="page"{% endif %}>Progress</a>
-      <a href="/me?season={{ season }}" {% if active == 'me' %}aria-current="page"{% endif %}>My page</a>
-      <a href="/teams?season={{ season }}" {% if active == 'teams' %}aria-current="page"{% endif %}>Sun vs Moon</a>
-      <a href="/matchups?season={{ season }}" {% if active == 'matchups' %}aria-current="page"{% endif %}>Matchups</a>
-      {% if is_officer %}
-      <div class="nav-label">Officers</div>
-      <a href="/officer?season={{ season }}" {% if active == 'officer' %}aria-current="page"{% endif %}>Officer checks</a>
-      {% endif %}
-      {% if is_admin %}
-      <a href="/admin" {% if active == 'admin' %}aria-current="page"{% endif %}>Login log</a>
-      {% endif %}
+{% set q = '?season=' ~ season if season else '' %}
+<header class="topbar">
+  <div class="topbar-inner">
+    <nav class="tabs left" aria-label="Main">
+      <a class="tab" href="/{{ q }}" {% if active == 'overview' %}aria-current="page"{% endif %}>{{ icon('overview') }}Overview</a>
+      <a class="tab" href="/leaderboards{{ q }}" {% if active == 'leaderboards' %}aria-current="page"{% endif %}>{{ icon('leaderboards') }}Leaderboards</a>
+      <a class="tab" href="/progress{{ q }}" {% if active == 'progress' %}aria-current="page"{% endif %}>{{ icon('progress') }}Progress</a>
     </nav>
-    <div class="who">
-      {% if avatar %}<img src="{{ avatar }}" alt="" width="32" height="32">{% else %}<div class="initial">{{ (user.username or '?')[:1] }}</div>{% endif %}
-      <div>
-        <div class="name" title="{{ user.username }}">{{ user.username }}</div>
-        <div class="role">{{ user.level }}</div>
+    <a class="crest-link" href="/{{ q }}" aria-label="NVR Stats home">
+      <img src="/static/crest-anim-176.webp" alt="" width="104" height="104">
+    </a>
+    <div class="topbar-right">
+      <nav class="tabs right" aria-label="More">
+        <a class="tab" href="/zones{{ q }}" {% if active == 'zones' %}aria-current="page"{% endif %}>{{ icon('zones') }}Zones</a>
+        <a class="tab" href="/teams{{ q }}" {% if active == 'teams' %}aria-current="page"{% endif %}>{{ icon('teams') }}Sun vs Moon</a>
+        <a class="tab" href="/me{{ q }}" {% if active == 'me' %}aria-current="page"{% endif %}>{{ icon('me') }}My page</a>
+      </nav>
+      <div class="userbox">
+        {% if avatar %}<img class="avatar" src="{{ avatar }}" alt="" width="32" height="32">{% else %}<span class="avatar" aria-hidden="true">{{ (user.username or '?')[:1]|upper }}</span>{% endif %}
+        <span class="who"><b title="{{ user.username }}">{{ user.username }}</b><small>{{ user.level }}</small></span>
+        <form method="post" action="/logout"><button class="iconbtn" type="submit" title="Log out" aria-label="Log out">{{ icon('logout') }}</button></form>
       </div>
-      <form method="post" action="/logout"><button class="btn ghost small" type="submit">Log out</button></form>
     </div>
-  </aside>
-  <main class="main">
-    {% block content %}{% endblock %}
-  </main>
-</div>
+  </div>
+</header>
+{% if is_officer %}
+<nav class="officer-strip" aria-label="Officers">
+  <span>Officers</span>
+  <a href="/officer{{ q }}" {% if active == 'officer' %}aria-current="page"{% endif %}>Officer checks</a>
+  {% if is_admin %}<a href="/admin" {% if active == 'admin' %}aria-current="page"{% endif %}>Login log</a>{% endif %}
+</nav>
+{% endif %}
+<main class="page" id="main">
+  {% block content %}{% endblock %}
+</main>
 {% endblock %}
+<script>
+/* Embers rising behind every page. Off under reduced motion, paused in hidden tabs. */
+(function () {
+  var c = document.getElementById("embers");
+  if (!c || !c.getContext || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  var ctx = c.getContext("2d"), w, h, dpr = Math.min(devicePixelRatio || 1, 2), sparks = [], raf;
+  function size() { w = c.width = innerWidth * dpr; h = c.height = innerHeight * dpr; c.style.width = innerWidth + "px"; c.style.height = innerHeight + "px"; }
+  function spawn(anywhere) {
+    return { x: Math.random() * w, y: anywhere ? Math.random() * h : h + 10 * dpr,
+             r: (Math.random() * 1.6 + .5) * dpr, vy: (Math.random() * .45 + .15) * dpr,
+             sway: Math.random() * 6.28, life: Math.random() * .6 + .4 };
+  }
+  function frame() {
+    ctx.clearRect(0, 0, w, h);
+    ctx.globalCompositeOperation = "lighter";
+    for (var i = 0; i < sparks.length; i++) {
+      var s = sparks[i];
+      s.y -= s.vy; s.sway += .012; s.x += Math.sin(s.sway) * .25 * dpr;
+      if (s.y < -10) { sparks[i] = spawn(false); continue; }
+      var fade = Math.min(1, s.y / h * 1.6) * s.life;
+      var g = ctx.createRadialGradient(s.x, s.y, 0, s.x, s.y, s.r * 4);
+      g.addColorStop(0, "rgba(255,190,110," + (.85 * fade) + ")");
+      g.addColorStop(.35, "rgba(240,122,44," + (.35 * fade) + ")");
+      g.addColorStop(1, "rgba(240,122,44,0)");
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(s.x, s.y, s.r * 4, 0, 6.29); ctx.fill();
+    }
+    raf = requestAnimationFrame(frame);
+  }
+  size(); for (var i = 0; i < 46; i++) sparks.push(spawn(true));
+  addEventListener("resize", size);
+  document.addEventListener("visibilitychange", function () {
+    cancelAnimationFrame(raf);
+    if (!document.hidden) raf = requestAnimationFrame(frame);
+  });
+  raf = requestAnimationFrame(frame);
+})();
+/* Big numbers count up once on load */
+(function () {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  document.querySelectorAll("[data-count]").forEach(function (el) {
+    var m = el.textContent.trim().match(/^([+-]?\$?)([\d,]*\.?\d+)(.*)$/);
+    if (!m) return;
+    var raw = m[2], target = parseFloat(raw.replace(/,/g, "")), dec = (raw.split(".")[1] || "").length,
+        comma = raw.indexOf(",") >= 0, t0 = null;
+    function show(v) {
+      var s = comma ? v.toLocaleString("en-US", { minimumFractionDigits: dec, maximumFractionDigits: dec }) : v.toFixed(dec);
+      el.textContent = m[1] + s + m[3];
+    }
+    function step(t) {
+      if (t0 === null) t0 = t;
+      var p = Math.min(1, (t - t0) / 900);
+      show(target * (1 - Math.pow(1 - p, 3)));
+      if (p < 1) requestAnimationFrame(step); else el.textContent = m[0];
+    }
+    show(0); requestAnimationFrame(step);
+  });
+})();
+/* Season pickers that apply right away */
+document.querySelectorAll("[data-autosubmit]").forEach(function (s) {
+  s.addEventListener("change", function () { s.form.submit(); });
+});
+</script>
 </body>
 </html>
