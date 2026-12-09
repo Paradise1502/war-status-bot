@@ -187,20 +187,52 @@ WINDOW_CHOICES = [
 ]
 
 
+MAX_WINDOW_DAYS = 3650
+
+
+def canonical_window(token):
+    """
+    One spelling per window, or None if the token is not a window. Cache keys use
+    this, so "7d", "07d" and "7 days" share one entry instead of each filling the
+    shared cache with its own copy of the same data.
+    """
+    token = (token or "").strip().lower()
+    # Longest real token is "on:2026-09-01" or "2026-09-01...2026-09-04"; anything
+    # longer is junk (and a huge digit run would make int() raise).
+    if not token or len(token) > 30:
+        return None
+    parsed = lb.parse_window(token)
+    if not parsed:
+        return None
+    kind, arg = parsed
+    if kind == "season":
+        return "season"
+    if kind == "days":
+        return f"{min(arg, MAX_WINDOW_DAYS)}d"
+    if kind == "since":
+        return arg.isoformat()
+    if kind == "on":
+        return f"on:{arg.isoformat()}"
+    if kind == "range":
+        return f"{arg[0].isoformat()}..{arg[1].isoformat()}"
+    return None
+
+
 def clean_window(window):
-    """A window token the bot understands, or 'season'."""
-    window = (window or "").strip().lower()
-    return window if window and lb.parse_window(window) else "season"
+    """A window token the bot understands, in its one canonical spelling, or 'season'."""
+    return canonical_window(window) or "season"
 
 
 def window_from_form(window, date_from, date_to):
-    """The page's window dropdown plus optional custom dates -> one token."""
+    """The page's window dropdown plus optional custom dates -> one canonical token."""
     if window == "custom" and date_from and date_to:
-        token = f"{date_from}..{date_to}"
-        if lb.parse_window(token):
+        token = canonical_window(f"{date_from}..{date_to}")
+        if token:
             return token
-    if window == "custom" and date_from and lb.parse_window(date_from):
-        return date_from
+    if window == "custom" and date_from:
+        token = canonical_window(date_from)
+        if token:
+            return token
     return clean_window(window)
 
 
@@ -218,7 +250,7 @@ async def resolve_window_dates(dataset, window=None):
 
     kind, arg = parsed
     if kind == "days":
-        target, end_date = newest - timedelta(days=min(arg, 3650)), newest
+        target, end_date = newest - timedelta(days=min(arg, MAX_WINDOW_DAYS)), newest
         label = f"Last {arg} day{'s' if arg != 1 else ''}"
     elif kind == "since":
         target, end_date = arg, newest
@@ -266,6 +298,19 @@ def strip_excluded(table, excluded, id_col):
                          if idx >= len(r) or str(r[idx]).strip() not in excluded]
 
 
+async def clean_scan(season, scan_date):
+    """
+    One stored scan without excluded players, kept once per scan date. Every window
+    that uses that date shares this one table instead of holding its own copy, so
+    the memory the cache can hold is bounded by the number of stored scans, not by
+    how many different windows visitors ask for.
+    """
+    async def load():
+        table = await db.get_scan(season, scan_date)
+        return strip_excluded(table, await exclusions(), "lord_id") if table else table
+    return await cached(("clean_scan", season, scan_date), load)
+
+
 async def scan_window(season, window):
     """Scans for a window: dict(latest, prev, label, latest_title, prev_title) or dict(error)."""
     async def load():
@@ -274,14 +319,13 @@ async def scan_window(season, window):
             return {"error": label}
         if base == end:
             return {"error": f"Only one scan so far ({end}). Gains need two scans."}
-        latest = await db.get_scan(season, end)
-        prev = await db.get_scan(season, base)
+        latest = await clean_scan(season, end)
+        prev = await clean_scan(season, base)
         if not latest or not prev:
             return {"error": "A scan for that window is missing."}
-        excluded = await exclusions()
         return {
-            "latest": strip_excluded(latest, excluded, "lord_id"),
-            "prev": strip_excluded(prev, excluded, "lord_id"),
+            "latest": latest,
+            "prev": prev,
             "label": label,
             "latest_title": end.isoformat(),
             "prev_title": base.isoformat(),
