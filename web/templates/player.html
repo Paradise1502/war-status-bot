@@ -12,7 +12,7 @@
     {{ season_select(seasons, season) }}
     <noscript><button class="btn" type="submit">Show</button></noscript>
     {% if info.found %}<a class="btn ghost" href="/progress?season={{ season }}&ids={{ info.id }}">{{ icon('progress') }}Progress for a window</a>{% endif %}
-    {% if info.found %}<a class="btn ghost" href="/compare?season={{ season }}{% if active == 'me' %}&a={{ info.id }}{% else %}&b={{ info.id }}{% endif %}">{{ icon('teams') }}Compare</a>{% endif %}
+    {% if info.found %}<a class="btn ghost" href="/compare?season={{ season }}{% if active == 'me' %}&a={{ info.id }}{% else %}&b={{ info.id }}{% endif %}">{{ icon('compare') }}Compare</a>{% endif %}
     {% if extras %}<button class="btn" type="button" data-copy="{{ extras.discord }}">Copy for Discord</button>{% endif %}
   </form>
 </section>
