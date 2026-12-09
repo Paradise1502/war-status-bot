@@ -125,3 +125,40 @@ def bar_chart(points, *, width=360, height=150, color="#e0702e", label="", highl
                      f'{points[i][0].strftime("%d %b")}</text>')
     return Markup(f'<svg class="chart" viewBox="0 0 {width} {height}" role="img" aria-label="{escape(label)}">'
                   f'{"".join(grid)}{"".join(ticks)}{"".join(bars)}</svg>')
+
+
+def duel_bars(a, b, *, width=560, height=170, ca="#f6d58c", cb="#8fbbe6", label=""):
+    """a, b: lists of (date, gain) for two players. Paired bars per day on one axis."""
+    days = sorted({d for d, _ in a} | {d for d, _ in b})
+    if not days:
+        return Markup('<p class="faint">Needs two days of data.</p>')
+    va, vb = dict(a), dict(b)
+    pad_l, pad_r, pad_t, pad_b = 58, 8, 10, 26
+    w, h = width - pad_l - pad_r, height - pad_t - pad_b
+    hi = max([va.get(d, 0) for d in days] + [vb.get(d, 0) for d in days]) or 1
+    n = len(days)
+    slot = w / n
+    bw = max(2.0, min(slot * 0.34, 16))
+    grid = []
+    for k in range(3):
+        v = hi * k / 2
+        gy = pad_t + h - v / hi * h
+        grid.append(f'<line x1="{pad_l}" x2="{pad_l + w}" y1="{gy:.1f}" y2="{gy:.1f}" stroke="#2e2920"/>'
+                    f'<text x="{pad_l - 8}" y="{gy + 4:.1f}" text-anchor="end">{escape(lb.fmt(int(v)))}</text>')
+    bars = []
+    for i, d in enumerate(days):
+        cx = pad_l + slot * (i + .5)
+        for off, vals, color in ((-1, va, ca), (1, vb, cb)):
+            v = vals.get(d)
+            if v is None:
+                continue
+            bh = max(1.5, v / hi * h) if v else 1.5
+            x0 = cx - bw - 1 if off < 0 else cx + 1
+            bars.append(f'<rect class="cbar" x="{x0:.1f}" y="{pad_t + h - bh:.1f}" width="{bw:.1f}" '
+                        f'height="{bh:.1f}" rx="2" fill="{color}" style="animation-delay:{min(i * .03, .6):.2f}s">'
+                        f'<title>{d:%d %b}: +{v:,}</title></rect>')
+    ticks = [f'<text x="{pad_l + slot * (i + .5):.1f}" y="{height - 6}" text-anchor="middle">'
+             f'{days[i].strftime("%d %b")}</text>'
+             for i in (sorted({0, n - 1, (n - 1) // 2}) if n > 2 else range(n))]
+    return Markup(f'<svg class="chart" viewBox="0 0 {width} {height}" role="img" aria-label="{escape(label)}">'
+                  f'{"".join(grid)}{"".join(ticks)}{"".join(bars)}</svg>')

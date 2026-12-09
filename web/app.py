@@ -485,6 +485,25 @@ async def player_page(request: Request, lord_id: str):
                 info=info, charts=chart_list, extras=extras, elsewhere=elsewhere, team=team, **ctx)
 
 
+@app.get("/compare", response_class=HTMLResponse)
+async def compare_page(request: Request):
+    user = await current_user(request)
+    if not user:
+        return to_login()
+    ctx = await season_context(request)
+    q = request.query_params
+    clean = lambda v: "".join(ch for ch in (v or "") if ch.isdigit())[:12]
+    linked = await auth.linked_lord_id(user["user_id"])
+    a = clean(q.get("a")) or (str(linked) if linked else "")
+    b = clean(q.get("b"))
+    result, daily = None, []
+    if a and b:
+        result = await insights.compare(ctx["season"], a, b)
+        for label, da, db_ in result.get("daily", []):
+            daily.append((label, charts.duel_bars(da, db_, label=f"{label} per day")))
+    return page(request, "compare.html", user, "compare", a=a, b=b, result=result, daily=daily, **ctx)
+
+
 @app.get("/api/search")
 async def search_api(request: Request):
     user = await current_user(request)

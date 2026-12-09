@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500&family=Mona+Sans:wdth,wght@75..125,200..900&display=swap">
-  <link rel="stylesheet" href="/static/site.css?v=11">
+  <link rel="stylesheet" href="/static/site.css?v=12">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -24,6 +24,7 @@
       <a class="tab" href="/{{ q }}" {% if active == 'overview' %}aria-current="page"{% endif %}>{{ icon('overview') }}Overview</a>
       <a class="tab" href="/leaderboards{{ q }}" {% if active == 'leaderboards' %}aria-current="page"{% endif %}>{{ icon('leaderboards') }}Leaderboards</a>
       <a class="tab" href="/progress{{ q }}" {% if active == 'progress' %}aria-current="page"{% endif %}>{{ icon('progress') }}Progress</a>
+      <a class="tab" href="/compare{{ q }}" {% if active == 'compare' %}aria-current="page"{% endif %}>{{ icon('compare') }}Compare</a>
     </nav>
     <a class="crest-link" href="/{{ q }}" aria-label="NVR Stats home">
       <img src="/static/crest-anim-176.webp" alt="" width="104" height="104">
@@ -72,6 +73,6 @@
   {% block content %}{% endblock %}
 </main>
 {% endblock %}
-<script src="/static/site.js?v=3"></script>
+<script src="/static/site.js?v=4"></script>
 </body>
 </html>

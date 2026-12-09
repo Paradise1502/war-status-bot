@@ -62,7 +62,11 @@ document.querySelectorAll("[data-search]").forEach(function (box) {
   var input = box.querySelector("input"), list = box.querySelector(".search-results"), timer, items = [], pos = -1;
   var season = input.dataset.season || new URLSearchParams(location.search).get("season") || "";
   function pick(it) {
-    if (box.dataset.search === "add") {
+    if (box.dataset.search === "set") {
+      var target = document.querySelector(box.dataset.target);
+      target.value = it.lord_id; input.value = it.name || ""; close();
+      if (target.form) target.form.submit();
+    } else if (box.dataset.search === "add") {
       var field = document.querySelector(box.dataset.target), ids = field.value.split(/[\s,;]+/).filter(Boolean);
       if (ids.indexOf(it.lord_id) < 0) ids.push(it.lord_id);
       field.value = ids.join(", "); input.value = ""; close(); field.dispatchEvent(new Event("change"));

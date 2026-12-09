@@ -233,6 +233,57 @@ def _discord_summary(season, info, extras):
     return "\n".join(lines)
 
 
+# Rows of the side-by-side compare: (key, label, source history, history key).
+COMPARE_ROWS = [
+    ("merits", "Merits", "merits_history", "merits"),
+    ("enemy", "Enemy merits", "merits_history", "enemy"),
+    ("kills", "Kills", "scan_history", "kills"),
+    ("deads", "Deads", "scan_history", "deads"),
+    ("healed", "Units healed", "scan_history", "healed"),
+    ("mana", "Mana gathered", "scan_history", "mana"),
+    ("heal_mana", "Mana used on healing", "merits_history", "heal_mana"),
+]
+
+
+async def compare(season, a, b):
+    """Two players side by side: season totals, last 7 days, ranks and daily gains."""
+    pa, pb = await player(season, a), await player(season, b)
+    out = {"a": pa, "b": pb, "rows": [], "ranks": [], "wins": [0, 0]}
+    if not (pa.get("found") and pb.get("found")):
+        return out
+
+    def row(label, va, vb, key=None, week=None):
+        win = None
+        if va is not None and vb is not None and va != vb:
+            win = 0 if va > vb else 1
+            out["wins"][win] += 1
+        total = (va or 0) + (vb or 0)
+        out["rows"].append({"key": key, "label": label, "a": va, "b": vb, "win": win,
+                            "share": 50 if not total else round(100 * (va or 0) / total, 1),
+                            "week": week})
+
+    row("Highest power", pa.get("highest_power"), pb.get("highest_power"), key="power")
+    for key, label, src, hkey in COMPARE_ROWS:
+        wa, wb = _recent(pa[src], hkey, src), _recent(pb[src], hkey, src)
+        row(label, _season_value(pa[src], hkey, src), _season_value(pb[src], hkey, src), key=key,
+            week=(wa.get("week"), wb.get("week")) if wa or wb else None)
+
+    ra = {r["board"]["key"]: r for r in pa["ranks"]}
+    rb = {r["board"]["key"]: r for r in pb["ranks"]}
+    for bd in boards.BOARDS:
+        x, y = ra.get(bd["key"]), rb.get(bd["key"])
+        if x or y:
+            out["ranks"].append({"title": bd["title"], "a": x and x["rank"], "b": y and y["rank"],
+                                 "same_server": pa["server"] == pb["server"]})
+
+    out["daily"] = []
+    for key, label, src, hkey in COMPARE_ROWS:
+        if key == "enemy":      # follows merits closely; six charts fill the grid evenly
+            continue
+        out["daily"].append((label, _daily(pa[src], hkey), _daily(pb[src], hkey)))
+    return out
+
+
 # ---------------------------------------------------------------------------
 # Sun vs Moon
 # ---------------------------------------------------------------------------
