@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import icon, season_window, window_script, rank_cell, player_cell %}
+{% from "_macros.html" import icon, season_window, rank_cell, player_cell %}
 {% block title %}{{ board.title }}{% endblock %}
 {% block content %}
 <section class="hero" data-enter>
@@ -93,5 +93,4 @@
     {% endif %}
   </div>
 </div>
-{{ window_script() }}
 {% endblock %}
