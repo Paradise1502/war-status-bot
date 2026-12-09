@@ -80,9 +80,10 @@ async def player(season, lord_id):
         if not out["found"]:
             return out
 
-        # Rank on every board, season to date, within the player's server
+        # Rank on every board, season to date, within the player's server. Only real
+        # accounts count (50M+ highest power), so farms don't pad the numbers (Felix 12-09).
         for b in boards.BOARDS:
-            res = await boards.run(b, season, "season", server, top=True, min_power=0)
+            res = await boards.run(b, season, "season", server, top=True, min_power=MIN_POWER)
             if "entries" not in res:
                 continue
             pos = next((i for i, e in enumerate(res["entries"], 1) if e["lord_id"] == lord), None)
