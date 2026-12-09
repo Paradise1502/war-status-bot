@@ -55,16 +55,6 @@
   </label>
 {% endmacro %}
 
-{% macro window_script() %}
-<script>
-  // Show the date fields only for "Custom dates"
-  document.querySelectorAll("[data-window]").forEach(function (sel) {
-    sel.addEventListener("change", function () {
-      document.querySelectorAll("[data-custom]").forEach(function (el) { el.hidden = sel.value !== "custom"; });
-    });
-  });
-</script>
-{% endmacro %}
 
 {% macro rank_cell(i) %}<td class="rank">{% if i <= 3 %}<span class="medal m{{ i }}">{{ i }}</span>{% else %}{{ i }}{% endif %}</td>{% endmacro %}
 

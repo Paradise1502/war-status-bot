@@ -3,7 +3,7 @@
 {% block content %}
 <section class="hero" data-enter>
   <div><div class="eyebrow">Admin only</div><h1>Login log</h1><p>Only you can see this page.</p></div>
-  <form class="hero-side" method="post" action="/admin/logout-all" onsubmit="return confirm('Log out everyone, including you?')">
+  <form class="hero-side" method="post" action="/admin/logout-all" data-confirm="Log out everyone, including you?">
     <button class="btn ghost" type="submit">Log out everyone</button>
   </form>
 </section>
