@@ -92,6 +92,7 @@ def season_cfg(season):
         "home": cfg.get("home", "375"),
         "matchups": cfg.get("matchups", []),
         "zones": cfg.get("zones", []),
+        "events": cfg.get("events", []),
     }
 
 
@@ -115,7 +116,8 @@ def season_zones(season):
     """
     out = []
     today = date.today()
-    for i, z in enumerate(season_cfg(season)["zones"]):
+    cfg = season_cfg(season)
+    for z in cfg["zones"] + cfg["events"]:
         fights = [(list(a), list(b)) for a, b in z.get("fights", [])]
         servers = []
         for a, b in fights:
@@ -123,15 +125,28 @@ def season_zones(season):
         if not servers:
             servers = season_servers(season)
         start, end = z.get("start"), z.get("end")
-        if start and end:
+        merits_window = None
+        if z.get("day"):
+            # A one-day fight. Scans are taken just after midnight UTC, so the fight
+            # day is the scan of that day to the scan of the next. Exports run up to
+            # "yesterday", so for merits it's the export before to the day's export.
+            start = end = day = z["day"]
+            window, label = f"{day}..{day + timedelta(days=1)}", f"{day:%d %b}"
+            merits_window = f"{day - timedelta(days=1)}..{day}"
+        elif start and end:
             window, label = f"{start}..{end}", f"{start:%d %b} to {end:%d %b}"
         elif start:
             window, label = start.isoformat(), f"From {start:%d %b}"
         else:
             window, label = "season", "Dates not set yet, so this shows the whole season"
-        out.append({"index": i, "name": z["name"], "start": start, "end": end, "fights": fights,
+        out.append({"name": z["name"], "start": start, "end": end, "fights": fights,
                     "servers": servers, "everyone": not fights, "window": window, "label": label,
+                    "merits_window": merits_window or window, "event": bool(z.get("day")),
                     "upcoming": bool(start and start > today)})
+    # Events slot in by date; zones without dates keep their place at the end
+    out.sort(key=lambda z: z["start"] or date.max)
+    for i, z in enumerate(out):
+        z["index"] = i
     return out
 
 
@@ -510,7 +525,7 @@ def _rank(values, target):
     return next((i for i, (k, _) in enumerate(ordered, 1) if k == target), None)
 
 
-async def progress(season, window, ids):
+async def progress(season, window, ids, merits_window=None):
     async def load():
         result = {"players": [], "scan_label": None, "merits_label": None,
                   "scan_error": None, "rows": []}
@@ -556,7 +571,7 @@ async def progress(season, window, ids):
 
         async def merits_for(server):
             if server not in merits_cache:
-                data, label = await merits_window(server, season, window)
+                data, label = await merits_window(server, season, merits_window or window)
                 merits_cache[server] = (data, label)
             return merits_cache[server]
 
@@ -611,7 +626,7 @@ async def progress(season, window, ids):
 
         result["players"] = players
         return result
-    return await cached(("progress", season, window, tuple(ids)), load)
+    return await cached(("progress", season, window, merits_window, tuple(ids)), load)
 
 
 # ---------------------------------------------------------------------------

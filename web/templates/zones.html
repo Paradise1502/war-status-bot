@@ -21,7 +21,7 @@
   <div>
     <div class="eyebrow">{% for s in seasons if s.key == season %}{{ s.label }}{% endfor %}{% if zone %} · {{ zone.label if zone.start else 'whole season' }}{% endif %}</div>
     <h1>{{ zone.name if zone else 'Zones' }}</h1>
-    <p>{% if zone and zone.everyone %}Every alliance in the season fights here.{% elif zone %}Every alliance fights in this zone, each against its own opponents.{% endif %}
+    <p>{% if zone and zone.event %}A one-day fight on {{ zone.start.strftime('%d %b') }} (UTC), each side against its own opponents. The numbers are everything gained that day and appear the morning after.{% elif zone and zone.everyone %}Every alliance in the season fights here.{% elif zone %}Every alliance fights in this zone, each against its own opponents.{% endif %}
       Players with 50M+ highest power. Kills, deads, healing and mana come from the daily scans, merits from each server's export.</p>
   </div>
   <div class="hero-side">
@@ -38,8 +38,8 @@
 <div class="notice" data-enter="2">The zones for this season aren't set up yet. Tell Claude which alliances fight each other in each zone, and the dates of each zone.</div>
 {% else %}
   {% if not zone.start %}<div class="notice" data-enter="2">The dates of {{ zone.name }} aren't set yet, so this page shows the whole season so far.</div>
-  {% elif zone.upcoming %}<div class="notice" data-enter="2">{{ zone.name }} starts on {{ zone.start.strftime('%d %b') }}. The numbers fill in once it has started.</div>{% endif %}
-  {% if detail.error %}<div class="notice" data-enter="2">{{ detail.error }}</div>{% endif %}
+  {% elif zone.upcoming %}<div class="notice" data-enter="2">{{ zone.name }} {{ 'is on' if zone.event else 'starts on' }} {{ zone.start.strftime('%d %b') }}. The numbers fill in {{ 'the morning after' if zone.event else 'once it has started' }}.</div>{% endif %}
+  {% if detail.error and not zone.upcoming %}<div class="notice" data-enter="2">{{ detail.error }}</div>{% endif %}
 
   {% if not detail.table %}
   <div class="panel mb" data-enter="3">

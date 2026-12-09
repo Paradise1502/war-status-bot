@@ -46,7 +46,7 @@
 
 {% if zones %}
 <div class="section-title" data-enter="3"><h2>The zones</h2><a class="more" href="/zones?season={{ season }}">All zones</a></div>
-<div class="grid cols-{{ [zones|length, 3]|min }} mb" data-enter="3">
+<div class="grid cols-{{ [zones|length, 4]|min }} mb" data-enter="3">
   {% for z in zones %}
   <a class="panel zone-card" href="/zones?season={{ season }}&zone={{ z.index }}">
     <div class="zname">{{ z.name }}</div>

@@ -158,6 +158,14 @@ SEASON_CONFIG = {
             ]},
             {"name": "Final zone", "start": date(2027, 1, 1), "end": date(2027, 1, 18), "fights": []},
         ],
+        # One-day fights shown on the website next to the zones (the bot ignores
+        # them). "day" is the UTC date of the fight; its numbers are that day's gains.
+        "events": [
+            {"name": "Statue fight", "day": date(2026, 12, 16), "fights": [
+                (["375", "345"], ["269", "283"]),   # NVR + 45VV  vs  TWSK + RFF
+                (["320", "719"], ["60", "620"]),    # EVG + DL19  vs  DICE + PGD
+            ]},
+        ],
     },
 
     # ---- Next season: copy the block above, change the values ----------------
