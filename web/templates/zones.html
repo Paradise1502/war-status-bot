@@ -16,6 +16,7 @@
 {% endmacro %}
 
 {% block content %}
+<div data-swap>
 <section class="hero" data-enter>
   <div>
     <div class="eyebrow">{% for s in seasons if s.key == season %}{{ s.label }}{% endfor %}{% if zone %} · {{ zone.label if zone.start else 'whole season' }}{% endif %}</div>
@@ -26,10 +27,10 @@
   <div class="hero-side">
     {% if zones|length > 1 %}
     <nav class="seg" aria-label="Zones">
-      {% for z in zones %}<a href="?season={{ season }}&zone={{ z.index }}" {% if z.index == zone_index %}aria-current="true"{% endif %}>{{ z.name }}</a>{% endfor %}
+      {% for z in zones %}<a href="?season={{ season }}&zone={{ z.index }}" data-prefetch {% if z.index == zone_index %}aria-current="true"{% endif %}>{{ z.name }}</a>{% endfor %}
     </nav>
     {% endif %}
-    <form class="filters" method="get">{{ season_select(seasons, season) }}<input type="hidden" name="zone" value="{{ zone_index }}"></form>
+    <form class="filters" method="get" data-live>{{ season_select(seasons, season) }}<input type="hidden" name="zone" value="{{ zone_index }}"></form>
   </div>
 </section>
 
@@ -120,4 +121,5 @@
   </div>
   {% endif %}
 {% endif %}
+</div>
 {% endblock %}
