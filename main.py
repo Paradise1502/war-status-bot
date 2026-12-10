@@ -4154,7 +4154,7 @@ def web_sticky_message():
                     "**Zones:** progress of every alliance per zone\n"
                     "**Leaderboards**, Sun vs Moon and Compare\n"
                     "*Log in with Discord. NVR members only.*")
-    embed.set_image(url=f"{WEB_URL}/static/sticky-banner.png")  # Discord can't centre a thumbnail; the banner has the crest in its middle
+    embed.set_thumbnail(url=f"{WEB_URL}/static/crest-still.jpg")  # crest centred in the square
     view = discord.ui.View()
     view.add_item(discord.ui.Button(label="Open NVR Stats", url=WEB_URL))
     return embed, view
