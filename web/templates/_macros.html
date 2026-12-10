@@ -68,7 +68,7 @@
 {% macro player_cell(e, season, me_id=None) %}
 <td><div class="who-cell">
   <div><a href="/player/{{ e.lord_id }}?season={{ season }}">{{ ingame_tag(e) }}{{ e.name }}</a>{% if me_id and e.lord_id|string == me_id %}<span class="you">You</span>{% endif %}
-  <small>{{ e.lord_id }}{% if e.server %} · {{ e.server|server }}{% endif %}</small></div>
+  <small>{{ e.lord_id }}{% if e.server %}<span class="srv"> · {{ e.server|server }}</span>{% endif %}</small></div>
 </div></td>
 {% endmacro %}
 

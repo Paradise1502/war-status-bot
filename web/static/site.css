@@ -782,10 +782,21 @@ body.loading main { opacity: .55; transition: opacity .2s; pointer-events: none;
   th.barcol, td:has(> .bar) { display: none; }
   .who-cell a { overflow-wrap: anywhere; }
   .panel:has(> table) { overflow-x: auto; }
-  table.wide th, table.wide td { white-space: nowrap; }
-  table.wide tr > :nth-child(-n+2) { position: sticky; z-index: 1; background: var(--panel-solid); }
-  table.wide tr > :nth-child(1) { left: 0; }
-  table.wide tr > :nth-child(2) { left: 32px; }
+  /* The zone table turns into one small card per alliance: no sideways swiping */
+  table.wide thead { display: none; }
+  table.wide, table.wide tbody { display: block; }
+  table.wide tr { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 4px; border-bottom: 1px solid rgba(217,174,90,.12); }
+  table.wide td { padding: 0; border: 0; background: none !important; box-shadow: none !important; }
+  table.wide td.rank { flex: none; width: 28px; }
+  table.wide td:nth-child(2) { flex: 1 1 calc(100% - 40px); }
+  table.wide td[data-label] { flex: 0 0 calc((100% - 16px) / 3); text-align: left; white-space: nowrap; font-size: 15px; }
+  table.wide td[data-label]::before { content: attr(data-label); display: block; font: 500 11px/1.4 var(--body); color: var(--faint); letter-spacing: 0; }
+  table.wide tr.home-row { background: rgba(217,174,90,.07); box-shadow: inset 2px 0 0 var(--gold); }
+  /* Leaderboards: rank, player, power and the board's number; side columns stay on PC */
+  .lb { grid-template-columns: minmax(0, 1fr); }
+  th.extra, td.extra { display: none; }
+  th.num { white-space: normal; }
+  td .who-cell small .srv { display: none; }
 
   .podium { gap: 8px; }
   .podium .place { padding: 16px 8px 12px; min-width: 0; }
@@ -857,7 +868,6 @@ body.loading main { opacity: .55; transition: opacity .2s; pointer-events: none;
   .login-card .crest { width: 160px; height: 160px; }
 }
 @media (max-width: 900px) {
-  table.wide .who-cell .faint { display: none; }
   .chart-desk { display: none; }
 }
 @media (min-width: 901px) { .chart-phone { display: none; } }
