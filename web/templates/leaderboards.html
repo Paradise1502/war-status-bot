@@ -29,7 +29,13 @@
 
   <div data-enter="3">
     <form class="filters mb" method="get" data-live>
-      <input type="hidden" name="board" value="{{ board.key }}">
+      <label class="board-pick">Board
+        <select name="board">
+          {% for group, items in groups.items() %}<optgroup label="{{ group }}">
+            {% for b in items %}<option value="{{ b.key }}" {% if b.key == board.key %}selected{% endif %}>{{ b.title }}</option>{% endfor %}
+          </optgroup>{% endfor %}
+        </select>
+      </label>
       {{ season_window(seasons, season, window_choices, window_choice, date_from, date_to) }}
       <label>Server
         <select name="server">

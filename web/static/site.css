@@ -764,7 +764,8 @@ body.loading main { opacity: .55; transition: opacity .2s; pointer-events: none;
 
   /* Grids collapse; inline column counts in the templates are overridden here */
   .cols-2, .cols-3, .grid[style] { grid-template-columns: 1fr !important; }
-  .cols-4, .server-cards, .gains, .gains.five, .gains[style] { grid-template-columns: 1fr 1fr !important; }
+  .cols-4, .server-cards, .gains, .gains.five, .gains[style] { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+  .zone-grid { grid-template-columns: 1fr !important; }
   .chart-wide { grid-column: auto; }
   .stat { padding: 12px 16px; }
   .stat .value { font-size: 28px; }
@@ -795,17 +796,10 @@ body.loading main { opacity: .55; transition: opacity .2s; pointer-events: none;
   .podium .place.p1 .val { font-size: 24px; }
   .podium .place small { font-size: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-  /* Leaderboards: the board list is a sideways strip above the table */
+  /* Leaderboards: the board list becomes the Board dropdown in the filters */
   .lb { grid-template-columns: 1fr; }
-  .boards { position: relative; top: auto; display: flex; overflow-x: auto; padding: 4px; scrollbar-width: none; }
-  .boards::-webkit-scrollbar { display: none; }
-  .bgroup { display: flex; align-items: center; flex: none; padding: 0 8px; }
-  .bgroup + .bgroup { border-top: 0; border-left: 1px solid var(--line-strong); }
-  .boards .bgroup h3 { margin: 0 4px 0 0; white-space: nowrap; }
-  .boards .bgroup h3::after { display: none; }
-  .boards .bgroup a, .boards .bgroup a:hover { padding: 8px 10px; white-space: nowrap; font-size: 13px; }
-  .boards a[aria-current="page"] { background: rgba(217,174,90,.14); box-shadow: inset 0 -2px 0 var(--gold); }
-  .bgroup.open { background: none; }
+  .boards { display: none; }
+  .filters .board-pick { flex: 1 1 100%; }
 
   /* Versus rows: label on top, the two numbers under it, the bars below */
   .versus-head { gap: 8px; }
@@ -860,4 +854,24 @@ body.loading main { opacity: .55; transition: opacity .2s; pointer-events: none;
   table.wide .who-cell .faint { display: none; }
   .chart-desk { display: none; }
 }
-@media (min-width: 901px) { .chart-phone { display: none; } }
+@media (min-width: 901px) { .chart-phone, .board-pick { display: none; } }
+
+/* Phones, second pass (review with web-interface guidelines, unslop, taste-skill, UX audit) */
+@media (max-width: 900px) {
+  html { -webkit-tap-highlight-color: rgba(217,174,90,.15); }
+  a, button, select, input, label { touch-action: manipulation; }
+  /* Search and freshness share one row, so the page title starts higher */
+  .toolbar-left { flex-wrap: nowrap; }
+  .toolbar-left .search { flex: 1 1 auto; min-width: 0; }
+  .fresh { flex: none; padding: 8px; white-space: nowrap; }
+  /* Fingers: every control outside a table at least 44px tall */
+  .btn, .seg a, .search input, select, input[type=text], input[type=date] { min-height: 44px; }
+  .iconbtn { width: 44px; height: 44px; }
+  .officer-strip a { padding: 12px; }
+  .section-title .more, .panel-head .more { padding: 12px 0; }
+  .groups-bar .btn { min-height: 44px !important; }
+  /* No hover on touch: the zone card says it opens, nothing lifts on tap */
+  .zone-card::after { opacity: 1; transform: none; }
+  .zone-card:hover, .vcard:hover, .gain:hover, .podium .place:hover { transform: none; }
+  .page { padding-left: max(12px, env(safe-area-inset-left)); padding-right: max(12px, env(safe-area-inset-right)); }
+}
