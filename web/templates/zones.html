@@ -84,8 +84,8 @@
   <div class="section-title" data-enter="3"><h2>Every alliance in {{ zone.name }}</h2><span class="faint">{{ zone.label if zone.start else (detail.label or '') }}</span></div>
   {% set top_m = [detail.table|map(attribute='merits')|max if detail.table else 0, 1]|max %}
   <div class="panel mb" data-enter="3">
-    <table>
-      <thead><tr><th class="rank">#</th><th>Alliance</th><th class="num">Players</th><th class="num">Merits</th><th style="width:16%"><span class="sr-only">Share of the leader</span></th>
+    <table class="wide">
+      <thead><tr><th class="rank">#</th><th>Alliance</th><th class="num">Players</th><th class="num">Merits</th><th class="barcol" style="width:16%"><span class="sr-only">Share of the leader</span></th>
         <th class="num">Enemy merits</th><th class="num">Kills</th><th class="num">Deads</th><th class="num">Healed</th><th class="num">Mana</th><th class="num">Mana used</th><th class="num">Power</th></tr></thead>
       <tbody>
       {% for r in detail.table %}{% set s = r.servers[0] %}

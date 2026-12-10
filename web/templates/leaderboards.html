@@ -74,7 +74,7 @@
           <th class="rank">#</th><th>Player</th><th class="num">Power</th>
           {% if board.key == 'traded' %}<th class="num">Total</th><th class="num">Enemy</th>{% endif %}
           {% if board.key == 'manaused' %}<th class="num">T5 healed</th><th class="num">T4 healed</th>{% endif %}
-          <th class="num">{{ board.title }}</th><th style="width:24%"><span class="sr-only">Share of the leader</span></th>
+          <th class="num">{{ board.title }}</th><th class="barcol" style="width:24%"><span class="sr-only">Share of the leader</span></th>
         </tr></thead>
         <tbody>
         {% for e in shown %}
