@@ -796,10 +796,16 @@ body.loading main { opacity: .55; transition: opacity .2s; pointer-events: none;
   .podium .place.p1 .val { font-size: 24px; }
   .podium .place small { font-size: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-  /* Leaderboards: the board list becomes the Board dropdown in the filters */
+  /* Leaderboards: every board as a button under its section, all visible */
   .lb { grid-template-columns: 1fr; }
-  .boards { display: none; }
-  .filters .board-pick { flex: 1 1 100%; }
+  .boards { position: static; padding: 12px 16px 16px; }
+  .bgroup, .bgroup.open { display: flex; flex-wrap: wrap; gap: 8px; padding: 0; background: none; }
+  .bgroup + .bgroup { border-top: 0; margin-top: 12px; }
+  .boards .bgroup h3 { flex: 1 1 100%; margin: 0; font-size: 12px; }
+  .boards .bgroup h3::after { display: none; }
+  .boards .bgroup a, .boards .bgroup a:hover { min-height: 40px; padding: 0 12px; font-size: 13px; white-space: nowrap;
+    border: 1px solid var(--line); border-radius: 4px; background: rgba(11,9,7,.75); color: var(--muted); }
+  .boards .bgroup a[aria-current="page"] { color: var(--ink); background: var(--gold); border-color: var(--gold); box-shadow: none; font-weight: 600; }
 
   /* Versus rows: label on top, the two numbers under it, the bars below */
   .versus-head { gap: 8px; }
@@ -854,7 +860,7 @@ body.loading main { opacity: .55; transition: opacity .2s; pointer-events: none;
   table.wide .who-cell .faint { display: none; }
   .chart-desk { display: none; }
 }
-@media (min-width: 901px) { .chart-phone, .board-pick { display: none; } }
+@media (min-width: 901px) { .chart-phone { display: none; } }
 
 /* Phones, second pass (review with web-interface guidelines, unslop, taste-skill, UX audit) */
 @media (max-width: 900px) {
