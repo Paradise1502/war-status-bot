@@ -467,8 +467,8 @@ async def player_page(request: Request, lord_id: str):
         hist, mh = info["scan_history"], info["merits_history"]
         # Power is a level, so it stays a line; everything else is what was gained each
         # day, so quiet days and big fight days stand out. The best day is lit.
-        chart_list.append(("Highest power", "line", charts.line_chart(
-            [(r["date"], r["power"]) for r in hist], label="Highest power", width=750), True))
+        chart_list.append(("Highest power", "line", charts.with_phone(
+            charts.line_chart, [(r["date"], r["power"]) for r in hist], label="Highest power", width=750), True))
         chart_list.append(("Mana gathered per day", "bars", charts.bar_chart(
             insights._daily(hist, "mana"), label="Mana gathered per day"), False))
         for key, label in (("kills", "Kills"), ("deads", "Deads"), ("healed", "Units healed")):
@@ -477,8 +477,8 @@ async def player_page(request: Request, lord_id: str):
         merit_days = insights._daily(mh, "merits")
         if mh and not merit_days:
             merit_days = [(mh[0]["date"], mh[0]["merits"])]
-        chart_list.append(("Merits per day", "bars", charts.bar_chart(
-            merit_days, label="Merits per day", width=750), True))
+        chart_list.append(("Merits per day", "bars", charts.with_phone(
+            charts.bar_chart, merit_days, label="Merits per day", width=750), True))
         chart_list.append(("Mana used per day", "bars", charts.bar_chart(
             insights._daily(mh, "heal_mana"), label="Mana used per day"), False))
         extras = await insights.player_extras(ctx["season"], lord_id, info)
@@ -553,8 +553,8 @@ async def zones_page(request: Request):
         detail = await insights.zone_detail(ctx["season"], zone)
         for (a, b), t in zip(zone["fights"], detail["trends"]):
             label = " vs ".join(" · ".join(lb.SERVER_NAMES.get(s, s) for s in side) for side in (a, b))
-            trend_charts.append((label, charts.duel_chart(t["merits"], label=f"Merits by day, {label}"),
-                                 charts.duel_chart(t["kills"], label=f"Kills by day, {label}")))
+            trend_charts.append((label, charts.with_phone(charts.duel_chart, t["merits"], width=560, label=f"Merits by day, {label}"),
+                                 charts.with_phone(charts.duel_chart, t["kills"], width=560, label=f"Kills by day, {label}")))
     return page(request, "zones.html", user, "zones", zones=zones, zone=zone, detail=detail,
                 zone_index=zone_index, trend_charts=trend_charts, **ctx)
 

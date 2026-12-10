@@ -162,3 +162,10 @@ def duel_bars(a, b, *, width=560, height=170, ca="#f6d58c", cb="#8fbbe6", label=
              for i in (sorted({0, n - 1, (n - 1) // 2}) if n > 2 else range(n))]
     return Markup(f'<svg class="chart" viewBox="0 0 {width} {height}" role="img" aria-label="{escape(label)}">'
                   f'{"".join(grid)}{"".join(ticks)}{"".join(bars)}</svg>')
+
+
+def with_phone(make, points, *, width, **kw):
+    """The chart at its desktop width, plus a 360-wide copy that phones show instead
+    (a wide chart shrunk onto a phone screen leaves its labels unreadable)."""
+    return Markup(f'<div class="chart-desk">{make(points, width=width, **kw)}</div>'
+                  f'<div class="chart-phone">{make(points, width=360, **kw)}</div>')

@@ -61,6 +61,16 @@ if (matchMedia("(prefers-reduced-motion: reduce)").matches)
 })();
 /* Player search: type a name or lord ID, pick a result. data-search="go" opens the
    player page; data-search="add" adds the ID to the field named in data-target. */
+/* Phones: the tabs and the board list are sideways strips; bring the current one into view. */
+function showCurrent(root) {
+  root.querySelectorAll(".topbar-inner, .boards, .seg").forEach(function (strip) {
+    var on = strip.querySelector("[aria-current]");
+    if (!on || strip.scrollWidth <= strip.clientWidth) return;
+    var s = strip.getBoundingClientRect(), r = on.getBoundingClientRect();
+    strip.scrollLeft += r.left - s.left - (s.width - r.width) / 2;
+  });
+}
+showCurrent(document);
 function initSearch(root) { root.querySelectorAll("[data-search]").forEach(function (box) {
   var input = box.querySelector("input"), list = box.querySelector(".search-results"), timer, items = [], pos = -1;
   var season = input.dataset.season || new URLSearchParams(location.search).get("season") || "";
@@ -213,7 +223,7 @@ document.querySelectorAll("form[data-confirm]").forEach(function (f) {
       if (!next) throw new Error("no swap area");
       next.querySelectorAll("[data-enter]").forEach(function (el) { el.removeAttribute("data-enter"); });
       area.innerHTML = next.innerHTML;
-      initSearch(area); initGroups();
+      initSearch(area); initGroups(); showCurrent(area);
       document.title = doc.title;
       if (push) history.pushState({ swap: true }, "", url);
       document.body.classList.remove("loading");

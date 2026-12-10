@@ -1,6 +1,6 @@
 /* =============================================================================
    NVR Stats: a war-room look built from the NVR crest. Obsidian, forged gold,
-   ember orange, the volcanic range behind everything. Desktop only.
+   ember orange, the volcanic range behind everything. Phone layout at the end.
    ============================================================================= */
 :root {
   --ink: #0b0907;
@@ -36,7 +36,6 @@
 html { color-scheme: dark; background: var(--ink); }
 body {
   margin: 0;
-  min-width: 1180px;
   color: var(--text);
   font: 14px/1.5 var(--body);
   font-variant-numeric: tabular-nums;
@@ -50,6 +49,7 @@ body::before {
     linear-gradient(180deg, rgba(11, 9, 7, .15) 0%, rgba(11, 9, 7, .72) 42%, var(--ink) 78%),
     url("/static/backdrop.jpg") center top / cover no-repeat;
 }
+@media (min-width: 901px) { body { min-width: 1180px; } }
 #embers { position: fixed; inset: 0; z-index: -1; pointer-events: none; }
 
 a { color: var(--gold); text-decoration: none; transition: color .15s; }
@@ -713,3 +713,151 @@ body.loading main { opacity: .55; transition: opacity .2s; pointer-events: none;
 .cmp-ranks th.pa { color: var(--gold-hi); } .cmp-ranks th.pb { color: var(--moon); }
 .cmp-pick .search-results, .cmp-pick input { text-transform: none; letter-spacing: 0; font-family: var(--body); }
 .cmp-pick { position: relative; z-index: 5; }
+
+/* =============================================================================
+   Phones (and small tablets): one column, the tabs become a strip you swipe
+   sideways, wide tables scroll inside their panel.
+   ============================================================================= */
+@media (max-width: 900px) {
+  body { font-size: 14px; }
+  .topbar-inner {
+    display: flex; height: 52px; padding: 0 4px; position: relative;
+    overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch;
+    -webkit-mask-image: linear-gradient(90deg, #000 88%, transparent); mask-image: linear-gradient(90deg, #000 88%, transparent);
+  }
+  .topbar-inner::-webkit-scrollbar { display: none; }
+  .topbar-right { display: contents; }
+  .tabs { flex: none; gap: 0; }
+  .crest-link { order: -1; flex: none; width: 48px; height: 52px; }
+  .crest-link .crest { width: 42px; height: 42px; top: 5px; }
+  .crest-link:hover .crest { transform: translateX(-50%); }
+  .tab { height: 52px; padding: 0 12px; white-space: nowrap; }
+  .tab svg { display: none; }
+  .tab::after { left: 10px; right: 10px; }
+  .userbox { flex: none; margin-left: 4px; padding: 0 32px 0 8px; height: 52px; }
+  .userbox .who { display: none; }
+
+  .page { padding: 16px 12px 48px; }
+  .toolbar { flex-direction: column; align-items: stretch; gap: 8px; margin-bottom: 20px; }
+  .toolbar-left { flex-wrap: wrap; gap: 8px; }
+  .toolbar-left .search { flex: 1 1 220px; width: auto; }
+  .toolbar-right:not(:has(*)) { display: none; }
+  .officer-strip { flex-wrap: wrap; }
+  .search-results { width: 100%; min-width: 260px; }
+  .search input { min-height: 40px; font-size: 16px; }  /* 16px stops iPhone zooming in on focus */
+  select, input[type=text], input[type=date], textarea { font-size: 16px; }
+
+  .hero { flex-direction: column; align-items: stretch; gap: 16px; margin-bottom: 20px; }
+  h1 { font-size: 32px; overflow-wrap: anywhere; }
+  .login-card h1 { font-size: 32px; }
+  .hero-side { justify-content: flex-start; }
+  .season-bar { width: 100%; }
+  .section-title, .panel-head { flex-wrap: wrap; }
+  .section-title { margin: 24px 0 12px; }
+  .panel { padding: 16px; }
+
+  .filters label { flex: 1 1 140px; min-width: 0; }
+  .filters select, .filters input, .filters .search { width: 100%; }
+  .filters .btn { flex: 1 1 auto; }
+  .seg { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+  .seg a { white-space: nowrap; padding: 8px 12px; }
+
+  /* Grids collapse; inline column counts in the templates are overridden here */
+  .cols-2, .cols-3, .grid[style] { grid-template-columns: 1fr !important; }
+  .cols-4, .server-cards, .gains, .gains.five, .gains[style] { grid-template-columns: 1fr 1fr !important; }
+  .chart-wide { grid-column: auto; }
+  .stat { padding: 12px 16px; }
+  .stat .value { font-size: 28px; }
+  .stat.hero-stat .value { font-size: 40px; }
+  .gain { padding: 12px; }
+  .gain .value { font-size: 24px; }
+  .gain .recent { gap: 12px; }
+
+  /* Tables: tighter cells, the share-of-leader bar goes, anything wider scrolls in its panel */
+  th, td { padding: 8px 4px; }
+  td.n, td.n.big { font-size: 14px; }
+  .rank { width: 32px; font-size: 14px; }
+  .medal { width: 22px; height: 26px; font-size: 12px; }
+  th.barcol, td:has(> .bar) { display: none; }
+  .who-cell a { overflow-wrap: anywhere; }
+  .panel:has(> table) { overflow-x: auto; }
+  table.wide th, table.wide td { white-space: nowrap; }
+  table.wide tr > :nth-child(-n+2) { position: sticky; z-index: 1; background: var(--panel-solid); }
+  table.wide tr > :nth-child(1) { left: 0; }
+  table.wide tr > :nth-child(2) { left: 32px; }
+
+  .podium { gap: 8px; }
+  .podium .place { padding: 16px 8px 12px; min-width: 0; }
+  .podium .place.p1 { padding-top: 20px; padding-bottom: 16px; }
+  .podium .place .medal { width: 30px; height: 34px; font-size: 14px; }
+  .podium .place .name { display: block; font-size: 13px; }
+  .podium .place .val { font-size: 20px; }
+  .podium .place.p1 .val { font-size: 24px; }
+  .podium .place small { font-size: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  /* Leaderboards: the board list is a sideways strip above the table */
+  .lb { grid-template-columns: 1fr; }
+  .boards { position: relative; top: auto; display: flex; overflow-x: auto; padding: 4px; scrollbar-width: none; }
+  .boards::-webkit-scrollbar { display: none; }
+  .bgroup { display: flex; align-items: center; flex: none; padding: 0 8px; }
+  .bgroup + .bgroup { border-top: 0; border-left: 1px solid var(--line-strong); }
+  .boards .bgroup h3 { margin: 0 4px 0 0; white-space: nowrap; }
+  .boards .bgroup h3::after { display: none; }
+  .boards .bgroup a, .boards .bgroup a:hover { padding: 8px 10px; white-space: nowrap; font-size: 13px; }
+  .boards a[aria-current="page"] { background: rgba(217,174,90,.14); box-shadow: inset 0 -2px 0 var(--gold); }
+  .bgroup.open { background: none; }
+
+  /* Versus rows: label on top, the two numbers under it, the bars below */
+  .versus-head { gap: 8px; }
+  .side-name { font-size: 18px; }
+  .side-name small { font-size: 11px; }
+  .vs-badge { width: 40px; height: 44px; font-size: 14px; }
+  .duel { grid-template-columns: 1fr 1fr; grid-template-areas: "label label" "a b" "tl tr"; gap: 2px 12px; }
+  .duel > span:empty { display: none; }
+  .duel .label { grid-area: label; }
+  .duel .a { grid-area: a; } .duel .b { grid-area: b; }
+  .duel .track.left { grid-area: tl; } .duel .track.right { grid-area: tr; }
+  .duel .a, .duel .b { font-size: 18px; }
+  .result-fight { grid-template-columns: 1fr; gap: 12px; }
+  .result-fight .vs-badge { justify-self: center; }
+  .result-score { font-size: 28px; }
+
+  /* Player page and Progress */
+  .pcard { grid-template-columns: 1fr; }
+  .ident { padding: 20px 16px; }
+  .ident .shield { width: 88px; height: 100px; margin-bottom: 12px; }
+  .ident .power b { font-size: 32px; }
+  .rank-grid, .zone-cards, .cmp-lower { grid-template-columns: 1fr; }
+  .compare { padding: 8px 16px; }
+  .cmp-row { grid-template-columns: 1fr auto 12px auto auto; }
+  .cmp-row .cmp-bar { grid-column: 1 / -1; height: 12px; }
+  .h2h th.pcol { min-width: 96px; }
+  .h2h th:first-child, .h2h td.stat { position: sticky; left: 0; z-index: 1; background: var(--panel-solid); padding: 8px 8px 8px 4px; white-space: normal; min-width: 104px; }
+  .h2h .rk { display: none; }
+  .h2h td.best::before { margin-right: 4px; }
+
+  /* Compare two players */
+  .cmp-pick label.cmp-side { flex: 1 1 100%; }
+  .cmp-in { flex-wrap: wrap; }
+  .cmp-in > input, .cmp-pick .search { width: 100%; }
+  .cmp-pick .swap { flex: 0 0 auto; }
+  .versus { grid-template-columns: 1fr 1fr; gap: 8px; }
+  .vscore { grid-column: 1 / -1; order: -1; flex-direction: row; gap: 16px; }
+  .vscore .score { font-size: 32px; }
+  .vcard .shield { width: 64px; height: 72px; }
+  .vcard .shield span { font-size: 20px; }
+  .vcard .vname { font-size: 17px; }
+  .vcard .vpow b { font-size: 22px; }
+  .tug { padding: 12px 16px 4px; }
+  .tug-row { grid-template-columns: 76px 1fr 76px; gap: 8px; }
+  .tv b { font-size: 16px; }
+
+  .login { padding: 16px; }
+  .login-card { width: 100%; max-width: 460px; padding: 32px 20px 24px; }
+  .login-card .crest { width: 160px; height: 160px; }
+}
+@media (max-width: 900px) {
+  table.wide .who-cell .faint { display: none; }
+  .chart-desk { display: none; }
+}
+@media (min-width: 901px) { .chart-phone { display: none; } }
