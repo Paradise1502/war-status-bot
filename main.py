@@ -4137,6 +4137,74 @@ TOKEN = os.getenv("TOKEN")
 WEB_URL = os.getenv("WEB_URL", "https://nvr-web-production.up.railway.app").rstrip("/")
 
 
+# ── Website link that always stays the last message in one channel ──
+# Empty WEB_STICKY_CHANNEL_ID (or WEB_URL) turns it off.
+WEB_STICKY_CHANNEL_ID = int(os.getenv("WEB_STICKY_CHANNEL_ID", "1378735765827358791") or 0)
+WEB_STICKY_DELAY = 60      # seconds of quiet chat before the link moves back to the bottom
+WEB_STICKY_TITLE = "NVR Stats"
+
+_web_sticky_task = None
+_web_sticky_lock = asyncio.Lock()
+
+
+def web_sticky_message():
+    embed = discord.Embed(
+        title=f"{WEB_STICKY_TITLE} · {WEB_URL.split('//')[-1]}", url=WEB_URL, color=0xC9A227,
+        description="**My page:** your merits, mana and rank\n"
+                    "**Zones:** progress of every alliance per zone\n"
+                    "**Leaderboards**, Sun vs Moon and Compare\n"
+                    "*Log in with Discord. NVR members only.*")
+    embed.set_thumbnail(url=f"{WEB_URL}/static/crest-still.jpg")  # crest centred in the square
+    view = discord.ui.View()
+    view.add_item(discord.ui.Button(label="Open NVR Stats", url=WEB_URL))
+    return embed, view
+
+
+def _is_web_sticky(message):
+    return (message.author.id == bot.user.id and message.embeds
+            and (message.embeds[0].title or "").startswith(WEB_STICKY_TITLE + " · "))
+
+
+async def web_sticky_repost():
+    """Post the link at the bottom and delete the previous one (its id is kept in bot_state)."""
+    if not (WEB_STICKY_CHANNEL_ID and WEB_URL):
+        return
+    async with _web_sticky_lock:
+        channel = bot.get_channel(WEB_STICKY_CHANNEL_ID)
+        if not channel:
+            return
+        old_id = int(await db.get_state("web_sticky_msg") or 0)
+        if old_id and channel.last_message_id == old_id:
+            return  # already at the bottom
+        embed, view = web_sticky_message()
+        try:
+            new = await channel.send(embed=embed, view=view)
+        except discord.HTTPException:
+            return
+        await db.set_state("web_sticky_msg", new.id)
+        if old_id:
+            try:
+                await channel.get_partial_message(old_id).delete()
+            except discord.HTTPException:
+                pass
+
+
+async def _web_sticky_later():
+    await asyncio.sleep(WEB_STICKY_DELAY)
+    await web_sticky_repost()
+
+
+@bot.listen("on_message")
+async def _web_sticky_on_message(message):
+    global _web_sticky_task
+    if message.channel.id != WEB_STICKY_CHANNEL_ID or _is_web_sticky(message):
+        return
+    # Each new message restarts the wait, so the link moves down once the chat is quiet
+    if _web_sticky_task and not _web_sticky_task.done():
+        _web_sticky_task.cancel()
+    _web_sticky_task = asyncio.create_task(_web_sticky_later())
+
+
 # =============================================================================
 # AUTOMATION — freshness notes, reminders, !link, daily report
 # =============================================================================
@@ -4567,6 +4635,7 @@ async def setup_hook():
 async def on_ready():
     # Runs again after every reconnect, so only light work belongs here
     print(f"✅ Bot is online as {bot.user}")
+    asyncio.create_task(web_sticky_repost())  # first post, or catch up on chat missed while offline
 
 
 @bot.event
