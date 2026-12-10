@@ -63,7 +63,7 @@ if (matchMedia("(prefers-reduced-motion: reduce)").matches)
    player page; data-search="add" adds the ID to the field named in data-target. */
 /* Phones: the tabs and the board list are sideways strips; bring the current one into view. */
 function showCurrent(root) {
-  root.querySelectorAll(".topbar-inner, .boards, .seg").forEach(function (strip) {
+  root.querySelectorAll(".topbar-inner, .seg").forEach(function (strip) {
     var on = strip.querySelector("[aria-current]");
     if (!on || strip.scrollWidth <= strip.clientWidth) return;
     var s = strip.getBoundingClientRect(), r = on.getBoundingClientRect();
