@@ -133,6 +133,8 @@ code { font-size: 12px; color: var(--gold-hi); background: rgba(217,174,90,.08);
    Page frame and hero
    --------------------------------------------------------------------------- */
 .page { max-width: 1400px; margin: 0 auto; padding: 24px 32px 72px; }
+/* Small maker credit, pulled up into the page's bottom padding */
+.credit { margin-top: -44px; padding: 0 12px 20px; text-align: center; font-size: 12px; color: var(--faint); }
 .hero { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; margin-bottom: 28px; }
 .eyebrow {
   display: inline-flex; align-items: center; gap: 8px;
