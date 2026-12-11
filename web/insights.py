@@ -397,7 +397,7 @@ async def server_stats(season, window, merits_window=None):
 
         merits_label = None
         for srv in data.season_servers(season):
-            mdata, mlabel = await data.merits_window(srv, season, merits_window or window)
+            mdata, mlabel = await data.merits_window(srv, season, merits_window or window, strict=True)
             s = per_server.setdefault(srv, {k: 0 for k in SIDE_STATS} | {"players": 0})
             s["has_export"] = bool(mdata)
             if not mdata:
@@ -537,7 +537,7 @@ def _result_text(season, zone, fights, podium, finished):
 
 async def _top_merits(servers, season, window, limit=5):
     """Top merits across a side's servers (50M+ highest power), from their exports."""
-    table, _, _ = await data.merits_stack(list(servers), season, window)
+    table, _, _ = await data.merits_stack(list(servers), season, window, strict=True)
     if table is None:
         return []
     entries, _ = lb.rank_table(

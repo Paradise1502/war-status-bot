@@ -51,7 +51,10 @@
   <a class="panel zone-card" href="/zones?season={{ season }}&zone={{ z.index }}">
     <div class="zname">{{ z.name }}</div>
     <div class="faint" style="font-size:12px;margin:2px 0 12px">{{ z.label if z.start else 'Dates not set' }}{% if z.upcoming %} · starts soon{% endif %}</div>
-    {% if z.fights_stats %}
+    {% if z.upcoming %}
+      {% for f in z.fights_stats %}<div class="faint" style="font-size:12px;margin:6px 0">{{ f.a.tags|join(' · ') }} vs {{ f.b.tags|join(' · ') }}</div>{% else %}<div class="faint" style="font-size:12px;margin:6px 0">Everyone fights here</div>{% endfor %}
+      <small class="faint" style="font-size:11px">Numbers fill in {{ 'the morning after' if z.event else 'once it starts' }}</small>
+    {% elif z.fights_stats %}
       {% for f in z.fights_stats %}{% set a = f.a.merits %}{% set b = f.b.merits %}{% set t = [a + b, 1]|max %}
       <div class="mini-duel">
         <span class="l {% if a >= b and a %}lead{% endif %}">{{ a|fmt }}</span>

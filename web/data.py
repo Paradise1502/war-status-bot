@@ -358,8 +358,12 @@ async def scan_window(season, window):
     return await cached(("scan_window", season, window), load)
 
 
-async def merits_window(server, season, window):
-    """Port of main.get_merits_window: (table, label) or (None, reason)."""
+async def merits_window(server, season, window, strict=False):
+    """Port of main.get_merits_window: (table, label) or (None, reason).
+
+    The bot falls back to season-to-date when a window has no data yet. strict
+    turns that off: zones must not show numbers from before they started.
+    """
     async def load():
         dataset = merits_dataset(server, season)
         parsed = lb.parse_window(window) if window else None
@@ -372,6 +376,8 @@ async def merits_window(server, season, window):
             label = f"Season to date · through {newest}"
         else:
             base, end, label = await resolve_window_dates(dataset, window)
+            if base is None and strict:
+                return None, label
             if base is None:
                 data = await db.materialize_period(dataset, ID_COLUMN_MERITS, end_date=newest)
                 label = f"Season to date · {label}"
@@ -381,14 +387,14 @@ async def merits_window(server, season, window):
         if data:
             data = strip_excluded(data, await exclusions(), ID_COLUMN_MERITS)
         return data, label
-    return await cached(("merits_window", server, season, window), load)
+    return await cached(("merits_window", server, season, window, strict), load)
 
 
-async def merits_stack(servers, season, window):
+async def merits_stack(servers, season, window, strict=False):
     """Port of main.merits_tables: several servers' exports in one table, plus Tag and Server."""
     headers, rows, used, label = None, [], [], None
     for server in servers:
-        data, lbl = await merits_window(server, season, window)
+        data, lbl = await merits_window(server, season, window, strict)
         if not data:
             if len(servers) == 1:
                 label = lbl
@@ -571,7 +577,9 @@ async def progress(season, window, ids, merits_win=None):
 
         async def merits_for(server):
             if server not in merits_cache:
-                data, label = await merits_window(server, season, merits_win or window)
+                # merits_win = a zone's dates: no season-to-date fallback before it starts
+                data, label = await merits_window(server, season, merits_win or window,
+                                                  strict=merits_win is not None)
                 merits_cache[server] = (data, label)
             return merits_cache[server]
 
