@@ -59,6 +59,22 @@ class Pages(unittest.TestCase):
         self.assertEqual(mw.call_args.args[2], "2026-12-15..2026-12-16")
 
 
+class ZoneMerits(unittest.TestCase):
+    def test_zone_before_start_shows_no_merits(self):
+        # Only the season's first export exists: a zone window can't resolve. The bot's
+        # season-to-date fallback must not leak into zones (strict), but stays elsewhere.
+        async def run(strict):
+            with mock.patch.object(data, "data_version", mock.AsyncMock(return_value="v")), \
+                 mock.patch.object(data.db, "get_latest_dates", mock.AsyncMock(return_value=[date(2026, 12, 11)])), \
+                 mock.patch.object(data, "resolve_window_dates", mock.AsyncMock(return_value=(None, None, "Not enough history"))), \
+                 mock.patch.object(data.db, "materialize_period", mock.AsyncMock(return_value=[["Lord ID"], ["1"]])), \
+                 mock.patch.object(data, "exclusions", mock.AsyncMock(return_value=set())):
+                data._cache.clear()
+                return await data.merits_window("375", "sos3b", "2026-12-18..2026-12-24", strict=strict)
+        self.assertIsNone(asyncio.run(run(True))[0])
+        self.assertIsNotNone(asyncio.run(run(False))[0])
+
+
 class Ids(unittest.TestCase):
     def test_parse_ids(self):
         self.assertEqual(data.parse_ids("10794959, 4446697;10794959\n12 abc"), ["10794959", "4446697"])
