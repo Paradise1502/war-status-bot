@@ -133,8 +133,12 @@ code { font-size: 12px; color: var(--gold-hi); background: rgba(217,174,90,.08);
    Page frame and hero
    --------------------------------------------------------------------------- */
 .page { max-width: 1400px; margin: 0 auto; padding: 24px 32px 72px; }
-/* Small maker credit, pulled up into the page's bottom padding */
-.credit { margin-top: -44px; padding: 0 12px 20px; text-align: center; font-size: 12px; color: var(--faint); }
+/* Maker credit: hangs just under the crest on PC, sits beside it on phones */
+.credit {
+  position: absolute; left: 50%; top: 114px; transform: translateX(-50%); white-space: nowrap; pointer-events: none;
+  font-family: var(--display); font-weight: 500; font-size: 13px; color: var(--gold-hi); text-shadow: 0 2px 10px rgba(0,0,0,.9);
+}
+.login-credit { margin-top: -44px; padding: 0 12px 20px; text-align: center; font-size: 12px; color: var(--faint); }
 .hero { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; margin-bottom: 28px; }
 .eyebrow {
   display: inline-flex; align-items: center; gap: 8px;
@@ -732,6 +736,7 @@ body.loading main { opacity: .55; transition: opacity .2s; pointer-events: none;
   .tabs { flex: none; gap: 0; }
   .crest-link { order: -1; flex: none; width: 48px; height: 52px; }
   .crest-link .crest { width: 42px; height: 42px; top: 5px; }
+  .credit { position: static; transform: none; order: -1; flex: none; align-self: center; font-size: 12px; padding: 0 6px 0 2px; }
   .crest-link:hover .crest { transform: translateX(-50%); }
   .tab { height: 52px; padding: 0 12px; white-space: nowrap; }
   .tab svg { display: none; }
