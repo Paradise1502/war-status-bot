@@ -5018,6 +5018,14 @@ async def rss_dm(user_id, content=None, **kwargs):
         return None
 
 
+async def rss_notify_sellers(guild, buyer_id, text):
+    """DM everyone with the RSS seller role about a new order (not the buyer themselves)."""
+    role = guild.get_role(RSS_SELLER_ROLE_ID) if guild else None
+    for member in (role.members if role else []):
+        if member.id != buyer_id and not member.bot:
+            await rss_dm(member.id, text)
+
+
 def _msg(ch_id, msg_id):
     return bot.get_partial_messageable(ch_id).get_partial_message(msg_id)
 
@@ -5340,6 +5348,11 @@ class RSSOrderModal(discord.ui.Modal, title="Join the RSS queue"):
             f"✅ You're **#{position}** in line for {res_text(resources)}.\n{plan}{split_note}\n"
             f"You'll get a ping and a DM when it's your turn.", ephemeral=True)
         await rss_update_panel()
+        board = f" · board: <#{rss['panel']['channel_id']}>" if rss["panel"]["channel_id"] else ""
+        await rss_notify_sellers(
+            interaction.guild, uid,
+            f"📥 **New RSS order** from **{interaction.user.display_name}** (<@{uid}>): "
+            f"{res_text(resources)} · **#{position}** in line{board}")
 
 
 # ── Seller "Call next" pop-up ─────────────────────────────────
