@@ -620,23 +620,45 @@ async def war_update_panel(channel):
 _war_rename_task = None
 
 
-async def _war_delayed_rename(channel):
+async def _war_log(text):
+    print(f"[war status] {text}", flush=True)   # shows in the Railway logs too
+    log = bot.get_channel(CONFIRM_CHANNEL_ID)
+    if log:
+        try:
+            await log.send(text)
+        except discord.HTTPException:
+            pass
+
+
+async def _war_delayed_rename(_channel=None):
     await asyncio.sleep(RENAME_DELAY)
+    channel = bot.get_channel(WAR_CHANNEL_ID)
     s = WAR_STATUSES.get(war_state["status"])
+    if channel is None:
+        await _war_log(f"❌ War channel {WAR_CHANNEL_ID} not found – can't rename it.")
+        return
     if not s or channel.name == s[2]:
         return
+    edit = asyncio.create_task(channel.edit(name=s[2], reason="War status changed"))
     try:
-        await channel.edit(name=s[2])
-    except discord.HTTPException as e:
-        log = channel.guild.get_channel(CONFIRM_CHANNEL_ID)
-        if log:
-            await log.send(f"❌ Failed to rename war channel: {e}")
+        done, _ = await asyncio.wait({edit}, timeout=15)
+        if not done:
+            await _war_log("⏳ Discord is holding the war channel rename (max 2 renames per 10 min). "
+                           "The name will change by itself when the limit resets.")
+        await edit
+    except asyncio.CancelledError:
+        edit.cancel()   # a newer click took over – don't let this older name land later
+        raise
+    except Exception as e:
+        await _war_log(f"❌ Failed to rename war channel: {type(e).__name__}: {e}")
+        return
+    await _war_log(f"✏️ War channel renamed to `{s[2]}`")
 
 
 def war_schedule_rename(channel):
     global _war_rename_task
     if _war_rename_task and not _war_rename_task.done():
-        _war_rename_task.cancel()
+        _war_rename_task.cancel()   # a newer click wins
     _war_rename_task = asyncio.create_task(_war_delayed_rename(channel))
 
 
@@ -689,6 +711,7 @@ async def _war_on_ready():
     if not _war_view_added:
         bot.add_view(WarStatusView())
         _war_view_added = True
+        war_schedule_rename(None)   # after a deploy: make the name match the saved status
 
 
 @bot.command(name="warpanel")
