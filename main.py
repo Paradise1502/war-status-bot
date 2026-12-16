@@ -153,7 +153,6 @@ async def global_vacation_check(ctx):
 # Config values
 CONFIRM_CHANNEL_ID = 1527938722987900978  # ID of the channel with the message + reactions
 WAR_CHANNEL_ID = 1369071691111600168  # ⬅️ replace with your war channel ID
-REACTION_MESSAGE_ID = 1369072129068372008  # ⬅️ replace with your message ID
 ALLOWED_COMMAND_CHANNEL_ID = [1378735765827358791, 1383515877793595435, 1236059889411952690]
 
 
@@ -164,15 +163,6 @@ async def channel_allowed(ctx):
     mentions = ", ".join(f"<#{c}>" for c in ALLOWED_COMMAND_CHANNEL_ID)
     await ctx.send(f"❌ Commands are only allowed in {mentions}.")
     return False
-
-# Emoji → new channel name mapping
-WAR_CHANNEL_REACTIONS = {
-    "🔴": "🔴｜𝐅𝐔𝐋𝐋𝐖𝐀𝐑",
-    "🟢": "🟢｜𝐍𝐎-𝐅𝐈𝐆𝐇𝐓𝐈𝐍𝐆",
-    "🟡": "🟡｜𝐒𝐊𝐈𝐑𝐌𝐈𝐒𝐇𝐄𝐒",
-    "🧑‍🌾": "🧑‍🌾｜𝐆𝐎-𝐅𝐀𝐑𝐌",
-    "⚠️": "⚠️｜𝐁𝐔𝐈𝐋𝐃-𝐁𝐔𝐅𝐅",
-}
 
 SCAN_INGEST_CHANNEL_ID = 1236059889411952690   # where !ingest is allowed
 SCAN_ADMIN_ROLE_ID     = 1528211607556198482   # role permitted to ingest
@@ -190,40 +180,6 @@ def scan_admin():
         return True
     return commands.check(predicate)
 
-
-@bot.event
-async def on_raw_reaction_add(payload):
-    # This captures the member who reacted
-    user = payload.member
-
-    if payload.message_id != REACTION_MESSAGE_ID:
-        return
-
-    # Basic safety check to ensure 'user' exists (rarely an issue in guilds)
-    if not user:
-        return
-
-    emoji = str(payload.emoji)
-    new_name = WAR_CHANNEL_REACTIONS.get(emoji)
-    if not new_name:
-        return
-
-    guild = bot.get_guild(payload.guild_id)
-    if not guild:
-        return
-
-    war_channel = guild.get_channel(WAR_CHANNEL_ID)
-    confirm_channel = guild.get_channel(CONFIRM_CHANNEL_ID)
-    
-    if not war_channel or not confirm_channel:
-        return
-
-    try:
-        await war_channel.edit(name=new_name)
-        # Now 'user' is defined, so this line will work!
-        await confirm_channel.send(f"✅ War channel renamed to `{new_name}` by **{user.display_name}** based on reaction {emoji}")
-    except Exception as e:
-        await confirm_channel.send(f"❌ Failed to rename war channel: {e}")
 
 # ─────────────────────────────────────────────────────────────
 #  SHELL BUILD STATUS
@@ -597,6 +553,177 @@ async def shell_reset(ctx):
     await update_status_message(ctx.guild)
     schedule_rename(ctx.guild)
     await ctx.send("✅ Shell builds cleared – ready for today's builds.")
+
+
+# ─────────────────────────────────────────────────────────────
+#  WAR STATUS  (button panel in the war channel, officers only)
+# ─────────────────────────────────────────────────────────────
+WAR_EDITOR_ROLE_IDS = {1290174362472681472, 1528211607556198482}  # Officers (R4/R5) + Boss
+WAR_PING_ROLE_ID = 1527800467353112716   # NVR Member – pinged when status goes FULL WAR (None = no ping)
+WAR_PING_COOLDOWN = 30 * 60              # at most one ping per 30 min
+WAR_STATE_FILE = os.path.join(BOT_DATA_DIR, "war_state.json")
+
+# key: (emoji, button label, channel name, what it means, embed colour)
+WAR_STATUSES = {
+    "fullwar":   ("🔴", "Full war",    "🔴｜𝐅𝐔𝐋𝐋𝐖𝐀𝐑",      "**FULL WAR – GET ONLINE!**", discord.Color.red()),
+    "skirmish":  ("🟡", "Skirmishes",  "🟡｜𝐒𝐊𝐈𝐑𝐌𝐈𝐒𝐇𝐄𝐒",   "Skirmishes – stay alert, shield if you're farming outside.", discord.Color.gold()),
+    "nofight":   ("🟢", "No fighting", "🟢｜𝐍𝐎-𝐅𝐈𝐆𝐇𝐓𝐈𝐍𝐆",  "No fighting right now.", discord.Color.green()),
+    "gofarm":    ("🧑‍🌾", "Go farm",   "🧑‍🌾｜𝐆𝐎-𝐅𝐀𝐑𝐌",     "Go farm! Gather and use the quiet time.", discord.Color.teal()),
+    "buildbuff": ("⚠️", "Build buff",  "⚠️｜𝐁𝐔𝐈𝐋𝐃-𝐁𝐔𝐅𝐅",   "Build buff is up – send builders.", discord.Color.orange()),
+}
+
+_war_saved = load_json_file(WAR_STATE_FILE)
+war_state = {
+    "status": _war_saved.get("status"),
+    "by": _war_saved.get("by"),
+    "at": _war_saved.get("at"),
+    "panel_id": _war_saved.get("panel_id"),
+    "last_ping": _war_saved.get("last_ping", 0),
+}
+
+
+def can_set_war(member):
+    if member is None or getattr(member, "bot", False):
+        return False
+    perms = getattr(member, "guild_permissions", None)
+    if perms and perms.administrator:
+        return True
+    return any(r.id in WAR_EDITOR_ROLE_IDS for r in getattr(member, "roles", []))
+
+
+def war_embed():
+    s = WAR_STATUSES.get(war_state["status"])
+    if not s:
+        return discord.Embed(title="⚔️ War Status", description="No status set yet.",
+                             color=discord.Color.dark_grey())
+    emoji, label, _, meaning, color = s
+    e = discord.Embed(title=f"{emoji} War Status: {label.upper()}", description=meaning, color=color)
+    if war_state["at"]:
+        e.add_field(name="Since", value=f"<t:{war_state['at']}:t> (<t:{war_state['at']}:R>)")
+    if war_state["by"]:
+        e.add_field(name="Set by", value=war_state["by"])
+    e.set_footer(text="Only officers can change the status")
+    return e
+
+
+async def war_update_panel(channel):
+    msg_id = war_state["panel_id"]
+    if msg_id:
+        try:
+            await channel.get_partial_message(msg_id).edit(embed=war_embed(), view=WarStatusView())
+            return
+        except discord.NotFound:
+            pass
+    msg = await channel.send(embed=war_embed(), view=WarStatusView())
+    war_state["panel_id"] = msg.id
+    save_json_atomic(WAR_STATE_FILE, war_state)
+
+
+# Channel renames are limited to 2 per 10 min – wait for clicks to settle, then rename once
+_war_rename_task = None
+
+
+async def _war_delayed_rename(channel):
+    await asyncio.sleep(RENAME_DELAY)
+    s = WAR_STATUSES.get(war_state["status"])
+    if not s or channel.name == s[2]:
+        return
+    try:
+        await channel.edit(name=s[2])
+    except discord.HTTPException as e:
+        log = channel.guild.get_channel(CONFIRM_CHANNEL_ID)
+        if log:
+            await log.send(f"❌ Failed to rename war channel: {e}")
+
+
+def war_schedule_rename(channel):
+    global _war_rename_task
+    if _war_rename_task and not _war_rename_task.done():
+        _war_rename_task.cancel()
+    _war_rename_task = asyncio.create_task(_war_delayed_rename(channel))
+
+
+async def war_set_status(interaction, key):
+    member = interaction.user
+    if not can_set_war(member):
+        await interaction.response.send_message("❌ Only officers (R4/R5) can change the war status.",
+                                                ephemeral=True)
+        return
+    if war_state["status"] == key:
+        await interaction.response.send_message("ℹ️ That's already the status.", ephemeral=True)
+        return
+    emoji, label = WAR_STATUSES[key][:2]
+    war_state.update(status=key, by=member.display_name, at=int(time.time()))
+    save_json_atomic(WAR_STATE_FILE, war_state)
+    await interaction.response.edit_message(embed=war_embed(), view=WarStatusView())
+    channel = interaction.channel
+    war_schedule_rename(channel)
+    if key == "fullwar" and WAR_PING_ROLE_ID and time.time() - war_state["last_ping"] > WAR_PING_COOLDOWN:
+        war_state["last_ping"] = int(time.time())
+        save_json_atomic(WAR_STATE_FILE, war_state)
+        await channel.send(f"<@&{WAR_PING_ROLE_ID}> 🔴 **FULL WAR – GET ONLINE!**", delete_after=3600,
+                           allowed_mentions=discord.AllowedMentions(roles=True))
+    log = channel.guild.get_channel(CONFIRM_CHANNEL_ID)
+    if log:
+        await log.send(f"{emoji} War status set to **{label}** by **{member.display_name}**")
+
+
+def _war_button(key, row):
+    emoji, label = WAR_STATUSES[key][:2]
+
+    async def callback(interaction):
+        await war_set_status(interaction, key)
+
+    selected = war_state["status"] == key
+    b = discord.ui.Button(label=label, emoji=emoji, custom_id=f"war:{key}", row=row,
+                          style=discord.ButtonStyle.primary if selected else discord.ButtonStyle.secondary)
+    b.callback = callback
+    return b
+
+
+class WarStatusView(discord.ui.View):
+    def __init__(self):
+        super().__init__(timeout=None)  # persistent – survives restarts
+        for i, key in enumerate(WAR_STATUSES):
+            self.add_item(_war_button(key, 0 if i < 3 else 1))
+
+
+_war_view_added = False
+
+
+@bot.listen("on_ready")
+async def _war_on_ready():
+    global _war_view_added
+    if not _war_view_added:
+        bot.add_view(WarStatusView())
+        _war_view_added = True
+
+
+@bot.command(name="warpanel")
+async def war_panel(ctx):
+    """Post (or re-post) the war status button panel in the war channel."""
+    if not can_set_war(ctx.author):
+        await ctx.send("❌ Only officers can do that.", delete_after=10)
+        return
+    channel = ctx.guild.get_channel(WAR_CHANNEL_ID)
+    if channel is None:
+        await ctx.send("❌ War channel not found.")
+        return
+    old = war_state["panel_id"]
+    war_state["panel_id"] = None
+    await war_update_panel(channel)
+    if old:
+        try:
+            await channel.get_partial_message(old).delete()
+        except discord.HTTPException:
+            pass
+    if ctx.channel.id != WAR_CHANNEL_ID:
+        await ctx.send(f"✅ War status panel posted in <#{WAR_CHANNEL_ID}>.")
+    else:
+        try:
+            await ctx.message.delete()
+        except discord.HTTPException:
+            pass
 
 
 def scan_ingest_embed(season, target, date_source, result, filename):
