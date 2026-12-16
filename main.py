@@ -559,8 +559,6 @@ async def shell_reset(ctx):
 #  WAR STATUS  (button panel in the war channel, officers only)
 # ─────────────────────────────────────────────────────────────
 WAR_EDITOR_ROLE_IDS = {1290174362472681472, 1528211607556198482}  # Officers (R4/R5) + Boss
-WAR_PING_ROLE_ID = 1527800467353112716   # NVR Member – pinged when status goes FULL WAR (None = no ping)
-WAR_PING_COOLDOWN = 30 * 60              # at most one ping per 30 min
 WAR_STATE_FILE = os.path.join(BOT_DATA_DIR, "war_state.json")
 
 # key: (emoji, button label, channel name, what it means, embed colour)
@@ -578,7 +576,6 @@ war_state = {
     "by": _war_saved.get("by"),
     "at": _war_saved.get("at"),
     "panel_id": _war_saved.get("panel_id"),
-    "last_ping": _war_saved.get("last_ping", 0),
 }
 
 
@@ -658,11 +655,6 @@ async def war_set_status(interaction, key):
     await interaction.response.edit_message(embed=war_embed(), view=WarStatusView())
     channel = interaction.channel
     war_schedule_rename(channel)
-    if key == "fullwar" and WAR_PING_ROLE_ID and time.time() - war_state["last_ping"] > WAR_PING_COOLDOWN:
-        war_state["last_ping"] = int(time.time())
-        save_json_atomic(WAR_STATE_FILE, war_state)
-        await channel.send(f"<@&{WAR_PING_ROLE_ID}> 🔴 **FULL WAR – GET ONLINE!**", delete_after=3600,
-                           allowed_mentions=discord.AllowedMentions(roles=True))
     log = channel.guild.get_channel(CONFIRM_CHANNEL_ID)
     if log:
         await log.send(f"{emoji} War status set to **{label}** by **{member.display_name}**")
