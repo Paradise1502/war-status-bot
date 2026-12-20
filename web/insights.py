@@ -6,7 +6,7 @@ admin page. Same rules as the bot's !progress, !groupstats, !matchups and
 
 import db
 import lb
-from datetime import date
+from datetime import date, timedelta
 
 from season_config import (
     DEAD_REQUIREMENTS, ID_COLUMN_MERITS, SEASON_CONFIG, TEAM_ROSTER, merits_dataset,
@@ -447,7 +447,15 @@ async def zones_summary(season):
 async def zone_detail(season, zone):
     """One zone: its fights, every alliance in it, top players and day-by-day trends."""
     per_server, win, merits_label = await server_stats(season, zone["window"], zone["merits_window"])
-    out = {"error": win.get("error"), "label": win.get("label"), "merits_label": merits_label}
+    out = {"error": win.get("error"), "label": win.get("label"), "merits_label": merits_label,
+           "scan_missing": "error" in win}
+    if out["scan_missing"] and zone["start"] and not zone.get("upcoming"):
+        newest = await db.get_latest_dates(season, n=1)
+        if newest and newest[0] <= zone["start"]:
+            # The zone's baseline scan is in, but nothing newer yet: say what's missing
+            out["error"] = (f"No scan since {newest[0]:%d %b} yet, so kills, deads, healing, mana "
+                            f"gathered and power show — until a newer scan is uploaded. "
+                            f"Merits come from the exports and are up to date.")
     out["fights"] = [{"a": _side(per_server, a), "b": _side(per_server, b)} for a, b in zone["fights"]]
     out["table"] = _zone_table(per_server, zone["servers"])
     out["top_merits"] = await _top_merits(zone["servers"], season, zone["merits_window"], limit=10)
@@ -457,15 +465,18 @@ async def zone_detail(season, zone):
     out["trends"] = []
     for a, b in ([] if zone["event"] else zone["fights"]):   # one day: no day-by-day chart
         t = await zone_trends(season, a, b)
-        def keep(rows):
-            # Only the zone's dates, counted from the zone's first day
-            rows = [r for r in rows if (not zone["start"] or r[0] >= zone["start"])
+        def keep(rows, lag=0):
+            # Only the zone's dates, counted from the zone's first day. Exports are
+            # stored by their last day, so merits count from the export the day before.
+            first = zone["start"] and zone["start"] - timedelta(days=lag)
+            rows = [r for r in rows if (not first or r[0] >= first)
                     and (not zone["end"] or r[0] <= zone["end"])]
-            if not rows or not zone["start"]:
+            if not rows or not first:
                 return rows
             d0, a0, b0 = rows[0]
-            return [(d, max(0, x - a0), max(0, y - b0)) for d, x, y in rows]
-        out["trends"].append({"merits": keep(t.get("merits", [])), "kills": keep(t.get("kills", []))})
+            rows = [(d, max(0, x - a0), max(0, y - b0)) for d, x, y in rows]
+            return rows[1:] if lag and len(rows) > 1 else rows
+        out["trends"].append({"merits": keep(t.get("merits", []), lag=1), "kills": keep(t.get("kills", []))})
     out["result"] = await zone_result(season, zone, per_server, out)
     return out
 

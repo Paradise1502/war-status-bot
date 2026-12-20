@@ -6,6 +6,7 @@ Run from the repo root:  python -m unittest discover tests
 """
 
 import asyncio
+import jinja2
 import unittest
 from datetime import date
 from unittest import mock
@@ -41,7 +42,9 @@ class Events(unittest.TestCase):
         self.assertEqual([z["name"] for z in zones], ["Statue fight", "Zone 2"])  # sorted by date
         self.assertEqual(fight["window"], "2026-12-16..2026-12-17")          # scans: that day to the next
         self.assertEqual(fight["merits_window"], "2026-12-15..2026-12-16")   # exports: the day before to that day
-        self.assertEqual(zones[1]["merits_window"], zones[1]["window"])
+        self.assertEqual(zones[1]["window"], "2026-12-18..2026-12-24")
+        # Exports are stored by their last day: the zone's merits count from the day before
+        self.assertEqual(zones[1]["merits_window"], "2026-12-17..2026-12-24")
 
 
 class Pages(unittest.TestCase):
@@ -73,6 +76,19 @@ class ZoneMerits(unittest.TestCase):
                 return await data.merits_window("375", "sos3b", "2026-12-18..2026-12-24", strict=strict)
         self.assertIsNone(asyncio.run(run(True))[0])
         self.assertIsNotNone(asyncio.run(run(False))[0])
+
+
+class ZoneWithoutNewScan(unittest.TestCase):
+    def test_scan_stats_show_dashes_not_zeros(self):
+        # Zone started but only its baseline scan is in: merits show, scan stats are "—"
+        side = {"servers": [{"id": "375"}], "tags": ["NVR"], "players": 0, "merits": 736,
+                "enemy": 735, "kills": 0, "deads": 0, "healed": 0, "mana": 0, "heal_mana": 32, "power": 0}
+        # Importing the page runs its body, so let page-only names be blank here
+        env = app.templates.env.overlay(undefined=jinja2.ChainableUndefined)
+        render = lambda no_scan: env.from_string(
+            '{% from "zones.html" import duel_rows %}{{ duel_rows(s, s, n) }}').render(s=side, n=no_scan)
+        self.assertEqual(render(True).count(">—<"), 10)  # 5 scan rows, both sides
+        self.assertNotIn(">—<", render(False))
 
 
 class Ids(unittest.TestCase):

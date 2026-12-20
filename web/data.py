@@ -135,8 +135,12 @@ def season_zones(season):
             merits_window = f"{day - timedelta(days=1)}..{day}"
         elif start and end:
             window, label = f"{start}..{end}", f"{start:%d %b} to {end:%d %b}"
+            # An export is stored by its last day, so the export of the zone's first day
+            # already holds that day's merits: count from the export the day before.
+            merits_window = f"{start - timedelta(days=1)}..{end}"
         elif start:
             window, label = start.isoformat(), f"From {start:%d %b}"
+            merits_window = (start - timedelta(days=1)).isoformat()
         else:
             window, label = "season", "Dates not set yet, so this shows the whole season"
         out.append({"name": z["name"], "start": start, "end": end, "fights": fights,
