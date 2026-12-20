@@ -42,7 +42,9 @@ class Events(unittest.TestCase):
         self.assertEqual([z["name"] for z in zones], ["Statue fight", "Zone 2"])  # sorted by date
         self.assertEqual(fight["window"], "2026-12-16..2026-12-17")          # scans: that day to the next
         self.assertEqual(fight["merits_window"], "2026-12-15..2026-12-16")   # exports: the day before to that day
-        self.assertEqual(zones[1]["merits_window"], zones[1]["window"])
+        self.assertEqual(zones[1]["window"], "2026-12-18..2026-12-24")
+        # Exports are stored by their last day: the zone's merits count from the day before
+        self.assertEqual(zones[1]["merits_window"], "2026-12-17..2026-12-24")
 
 
 class Pages(unittest.TestCase):

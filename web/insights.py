@@ -6,7 +6,7 @@ admin page. Same rules as the bot's !progress, !groupstats, !matchups and
 
 import db
 import lb
-from datetime import date
+from datetime import date, timedelta
 
 from season_config import (
     DEAD_REQUIREMENTS, ID_COLUMN_MERITS, SEASON_CONFIG, TEAM_ROSTER, merits_dataset,
@@ -465,15 +465,18 @@ async def zone_detail(season, zone):
     out["trends"] = []
     for a, b in ([] if zone["event"] else zone["fights"]):   # one day: no day-by-day chart
         t = await zone_trends(season, a, b)
-        def keep(rows):
-            # Only the zone's dates, counted from the zone's first day
-            rows = [r for r in rows if (not zone["start"] or r[0] >= zone["start"])
+        def keep(rows, lag=0):
+            # Only the zone's dates, counted from the zone's first day. Exports are
+            # stored by their last day, so merits count from the export the day before.
+            first = zone["start"] and zone["start"] - timedelta(days=lag)
+            rows = [r for r in rows if (not first or r[0] >= first)
                     and (not zone["end"] or r[0] <= zone["end"])]
-            if not rows or not zone["start"]:
+            if not rows or not first:
                 return rows
             d0, a0, b0 = rows[0]
-            return [(d, max(0, x - a0), max(0, y - b0)) for d, x, y in rows]
-        out["trends"].append({"merits": keep(t.get("merits", [])), "kills": keep(t.get("kills", []))})
+            rows = [(d, max(0, x - a0), max(0, y - b0)) for d, x, y in rows]
+            return rows[1:] if lag and len(rows) > 1 else rows
+        out["trends"].append({"merits": keep(t.get("merits", []), lag=1), "kills": keep(t.get("kills", []))})
     out["result"] = await zone_result(season, zone, per_server, out)
     return out
 
