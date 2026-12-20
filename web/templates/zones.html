@@ -2,15 +2,16 @@
 {% from "_macros.html" import season_select, top_list %}
 {% block title %}{{ zone.name if zone else 'Zones' }}{% endblock %}
 
-{% macro duel_rows(a, b) %}
+{% macro duel_rows(a, b, no_scan=false) %}
   {% for key, label in [('merits','Merits'),('enemy','Enemy merits'),('kills','Kills'),('deads','Deads'),('healed','Units healed'),('mana','Mana gathered'),('heal_mana','Mana used on healing'),('power','Highest power')] %}
     {% set x = a[key] %}{% set y = b[key] %}{% set m = [x, y, 1]|max %}
+    {% set blank = no_scan and key in ('kills', 'deads', 'healed', 'mana', 'power') %}
     <div class="duel">
-      <span class="a {% if x > y %}lead{% endif %}" title="{{ x|full }}">{{ x|fmt }}</span>
+      <span class="a {% if x > y %}lead{% endif %}" title="{{ 'Waiting for a newer scan' if blank else x|full }}">{{ '—' if blank else x|fmt }}</span>
       <span class="track left"><i style="width: {{ (100 * x / m)|round(1) }}%"></i></span>
       <span class="label">{{ label }}</span>
       <span class="track right"><i style="width: {{ (100 * y / m)|round(1) }}%"></i></span>
-      <span class="b {% if y > x %}lead{% endif %}" title="{{ y|full }}">{{ y|fmt }}</span>
+      <span class="b {% if y > x %}lead{% endif %}" title="{{ 'Waiting for a newer scan' if blank else y|full }}">{{ '—' if blank else y|fmt }}</span>
     </div>
   {% endfor %}
 {% endmacro %}
@@ -73,11 +74,11 @@
   {% for f in detail.fights %}
   <div class="panel lit mb" data-enter="3">
     <div class="versus-head">
-      <div class="side-name us">{{ f.a.tags|join(' · ') }}<small>{{ f.a.servers|map(attribute='id')|map('server')|join(', ') }} · {{ f.a.players }} players</small></div>
+      <div class="side-name us">{{ f.a.tags|join(' · ') }}<small>{{ f.a.servers|map(attribute='id')|map('server')|join(', ') }}{% if not detail.scan_missing %} · {{ f.a.players }} players{% endif %}</small></div>
       <div class="vs-badge">VS</div>
-      <div class="side-name them">{{ f.b.tags|join(' · ') }}<small>{{ f.b.servers|map(attribute='id')|map('server')|join(', ') }} · {{ f.b.players }} players</small></div>
+      <div class="side-name them">{{ f.b.tags|join(' · ') }}<small>{{ f.b.servers|map(attribute='id')|map('server')|join(', ') }}{% if not detail.scan_missing %} · {{ f.b.players }} players{% endif %}</small></div>
     </div>
-    {{ duel_rows(f.a, f.b) }}
+    {{ duel_rows(f.a, f.b, detail.scan_missing) }}
   </div>
   {% endfor %}
 
@@ -88,15 +89,15 @@
       <thead><tr><th class="rank">#</th><th>Alliance</th><th class="num">Players</th><th class="num">Merits</th><th class="barcol" style="width:16%"><span class="sr-only">Share of the leader</span></th>
         <th class="num">Enemy merits</th><th class="num">Kills</th><th class="num">Deads</th><th class="num">Healed</th><th class="num">Mana</th><th class="num">Mana used</th><th class="num">Power</th></tr></thead>
       <tbody>
-      {% for r in detail.table %}{% set s = r.servers[0] %}
+      {% set ns = detail.scan_missing %}{% for r in detail.table %}{% set s = r.servers[0] %}
         <tr {% if s.id == '375' %}class="home-row"{% endif %}>
           <td class="rank">{% if loop.index <= 3 %}<span class="medal m{{ loop.index }}">{{ loop.index }}</span>{% else %}{{ loop.index }}{% endif %}</td>
           <td><div class="who-cell"><span class="itag" style="--c: {{ s.id|server_color }}">[{{ s.tag }}]</span><span class="faint">{{ s.id|server }}</span></div></td>
-          <td class="n dim" data-label="Players">{{ r.players }}</td>
+          <td class="n dim" data-label="Players">{{ '—' if ns else r.players }}</td>
           <td class="n big" data-label="Merits">{% if s.has_export is defined and not s.has_export %}<span class="faint" style="font-size:12px">no export</span>{% else %}{{ r.merits|fmt }}{% endif %}</td>
           <td><div class="bar"><i style="width: {{ (100 * r.merits / top_m)|round(1) }}%"></i></div></td>
-          <td class="n dim" data-label="Enemy merits">{{ r.enemy|fmt }}</td><td class="n" data-label="Kills">{{ r.kills|fmt }}</td><td class="n dim" data-label="Deads">{{ r.deads|fmt }}</td>
-          <td class="n dim" data-label="Healed">{{ r.healed|fmt }}</td><td class="n dim" data-label="Mana">{{ r.mana|fmt }}</td><td class="n dim" data-label="Mana used">{{ r.heal_mana|fmt }}</td><td class="n dim" data-label="Power">{{ r.power|fmt }}</td>
+          <td class="n dim" data-label="Enemy merits">{{ r.enemy|fmt }}</td><td class="n" data-label="Kills">{{ '—' if ns else r.kills|fmt }}</td><td class="n dim" data-label="Deads">{{ '—' if ns else r.deads|fmt }}</td>
+          <td class="n dim" data-label="Healed">{{ '—' if ns else r.healed|fmt }}</td><td class="n dim" data-label="Mana">{{ '—' if ns else r.mana|fmt }}</td><td class="n dim" data-label="Mana used">{{ r.heal_mana|fmt }}</td><td class="n dim" data-label="Power">{{ '—' if ns else r.power|fmt }}</td>
         </tr>
       {% endfor %}
       </tbody>
@@ -117,7 +118,7 @@
     <section class="panel"><div class="panel-head"><h2>Top merits in {{ zone.name }}</h2><span class="faint">all alliances</span></div>
       {{ top_list(detail.top_merits, season, 'No merits exports yet.') }}</section>
     <section class="panel"><div class="panel-head"><h2>Top kills in {{ zone.name }}</h2><span class="faint">all alliances</span></div>
-      {{ top_list(detail.top_kills, season, detail.error or 'No kills yet.') }}</section>
+      {{ top_list(detail.top_kills, season, 'Waiting for a newer scan.' if detail.scan_missing else 'No kills yet.') }}</section>
   </div>
   {% endif %}
 {% endif %}

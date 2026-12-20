@@ -447,7 +447,15 @@ async def zones_summary(season):
 async def zone_detail(season, zone):
     """One zone: its fights, every alliance in it, top players and day-by-day trends."""
     per_server, win, merits_label = await server_stats(season, zone["window"], zone["merits_window"])
-    out = {"error": win.get("error"), "label": win.get("label"), "merits_label": merits_label}
+    out = {"error": win.get("error"), "label": win.get("label"), "merits_label": merits_label,
+           "scan_missing": "error" in win}
+    if out["scan_missing"] and zone["start"] and not zone.get("upcoming"):
+        newest = await db.get_latest_dates(season, n=1)
+        if newest and newest[0] <= zone["start"]:
+            # The zone's baseline scan is in, but nothing newer yet: say what's missing
+            out["error"] = (f"No scan since {newest[0]:%d %b} yet, so kills, deads, healing, mana "
+                            f"gathered and power show — until a newer scan is uploaded. "
+                            f"Merits come from the exports and are up to date.")
     out["fights"] = [{"a": _side(per_server, a), "b": _side(per_server, b)} for a, b in zone["fights"]]
     out["table"] = _zone_table(per_server, zone["servers"])
     out["top_merits"] = await _top_merits(zone["servers"], season, zone["merits_window"], limit=10)

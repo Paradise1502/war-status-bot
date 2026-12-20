@@ -6,6 +6,7 @@ Run from the repo root:  python -m unittest discover tests
 """
 
 import asyncio
+import jinja2
 import unittest
 from datetime import date
 from unittest import mock
@@ -73,6 +74,19 @@ class ZoneMerits(unittest.TestCase):
                 return await data.merits_window("375", "sos3b", "2026-12-18..2026-12-24", strict=strict)
         self.assertIsNone(asyncio.run(run(True))[0])
         self.assertIsNotNone(asyncio.run(run(False))[0])
+
+
+class ZoneWithoutNewScan(unittest.TestCase):
+    def test_scan_stats_show_dashes_not_zeros(self):
+        # Zone started but only its baseline scan is in: merits show, scan stats are "—"
+        side = {"servers": [{"id": "375"}], "tags": ["NVR"], "players": 0, "merits": 736,
+                "enemy": 735, "kills": 0, "deads": 0, "healed": 0, "mana": 0, "heal_mana": 32, "power": 0}
+        # Importing the page runs its body, so let page-only names be blank here
+        env = app.templates.env.overlay(undefined=jinja2.ChainableUndefined)
+        render = lambda no_scan: env.from_string(
+            '{% from "zones.html" import duel_rows %}{{ duel_rows(s, s, n) }}').render(s=side, n=no_scan)
+        self.assertEqual(render(True).count(">—<"), 10)  # 5 scan rows, both sides
+        self.assertNotIn(">—<", render(False))
 
 
 class Ids(unittest.TestCase):
