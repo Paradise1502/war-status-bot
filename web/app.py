@@ -553,10 +553,10 @@ async def zones_page(request: Request):
         detail = await insights.zone_detail(ctx["season"], zone)
         for (a, b), t in zip(zone["fights"], detail["trends"]):
             label = " vs ".join(" · ".join(lb.SERVER_NAMES.get(s, s) for s in side) for side in (a, b))
-            trend_charts.append((label, charts.with_phone(charts.duel_chart, t["merits"], width=560, label=f"Merits by day, {label}"),
-                                 charts.with_phone(charts.duel_chart, t["kills"], width=560, label=f"Kills by day, {label}")))
+            trend_charts.append((label, charts.with_phone(charts.duel_chart, t["merits"], width=560, label=f"Merits by day, {label}")))
     return page(request, "zones.html", user, "zones", zones=zones, zone=zone, detail=detail,
-                zone_index=zone_index, trend_charts=trend_charts, **ctx)
+                zone_index=zone_index, trend_charts=trend_charts,
+                result_stats=len(insights.RESULT_STATS), **ctx)
 
 
 @app.get("/matchups")
