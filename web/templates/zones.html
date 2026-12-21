@@ -3,7 +3,7 @@
 {% block title %}{{ zone.name if zone else 'Zones' }}{% endblock %}
 
 {% macro duel_rows(a, b, no_scan=false, mana_asof=none) %}
-  {% for key, label in [('merits','Merits'),('enemy','Enemy merits'),('deads','Deads'),('healed','Units healed (resources)'),('mana','Mana gathered'),('heal_mana','Mana used on healing'),('power','Highest power')] %}
+  {% for key, label in [('merits','Merits'),('enemy','Enemy merits'),('deads','T4/T5 deads'),('healed','Units healed (resources)'),('mana','Mana gathered'),('heal_mana','Mana used on healing'),('power','Highest power')] %}
     {% set x = a[key] %}{% set y = b[key] %}{% set m = [x, y, 1]|max %}
     {% set blank = no_scan and key == 'mana' %}
     <div class="duel">
@@ -87,7 +87,7 @@
   <div class="panel mb" data-enter="3">
     <table class="wide">
       <thead><tr><th class="rank">#</th><th>Alliance</th><th class="num">Players</th><th class="num">Merits</th><th class="barcol" style="width:16%"><span class="sr-only">Share of the leader</span></th>
-        <th class="num">Enemy merits</th><th class="num">Deads</th><th class="num">Healed</th><th class="num">Mana{% if detail.mana_asof %}<br><small class="faint">scan {{ detail.mana_asof.strftime('%d %b') }}</small>{% endif %}</th><th class="num">Mana used</th><th class="num">Power</th></tr></thead>
+        <th class="num">Enemy merits</th><th class="num">T4/T5 deads</th><th class="num">Healed</th><th class="num">Mana{% if detail.mana_asof %}<br><small class="faint">scan {{ detail.mana_asof.strftime('%d %b') }}</small>{% endif %}</th><th class="num">Mana used</th><th class="num">Power</th></tr></thead>
       <tbody>
       {% set ns = detail.scan_missing %}{% for r in detail.table %}{% set s = r.servers[0] %}
         <tr {% if s.id == '375' %}class="home-row"{% endif %}>
