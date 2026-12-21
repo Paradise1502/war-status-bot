@@ -384,9 +384,19 @@ def parse_args(args, valid_seasons, default_season,
     }
     unknown = []
 
+    # Two bare numbers, like "60 50": the one that is a small server number (100 or
+    # less) is the server, the other the count. Alone, "60" stays a count.
+    tokens = [str(a).strip().lower() for a in args]
+    bare = [t for t in tokens if t.isdigit() and parse_server(t) is None]
+    small_server = next((t for t in bare if t in SERVER_NAMES), None) if len(bare) == 2 else None
+
     for a in args:
         t = str(a).strip().lower()
         if not t:
+            continue
+
+        if t == small_server:
+            opts["server"], small_server = t, None
             continue
 
         if t in valid_seasons:
@@ -416,12 +426,12 @@ def parse_args(args, valid_seasons, default_season,
 # ---------------------------------------------------------------------------
 
 def build_pages(entries, per_page=10, start_rank=1,
-                line_fn=None, unit="", show_detail=None):
+                line_fn=None, unit="", show_detail=None, medals=True):
     """Split ranked entries into pages of pre-rendered text."""
     if line_fn is None:
         def line_fn(i, e):
             tag = f"`[{e['alliance']}]` " if e["alliance"] else ""
-            head = f"{rank_icon(i)} {tag}**{e['name']}** — `{fmt(e['value'])}{unit}`"
+            head = f"{rank_icon(i) if medals else f'`{i:>2}.`'} {tag}**{e['name']}** — `{fmt(e['value'])}{unit}`"
             if show_detail:
                 head += "\n" + show_detail(e)
             return head
@@ -501,10 +511,10 @@ def make_embed_factory(*, title, subtitle, footer, color):
 
 
 async def send_leaderboard(ctx, *, title, subtitle, footer, color,
-                           entries, per_page=10, unit="", show_detail=None):
+                           entries, per_page=10, unit="", show_detail=None, medals=True):
     """Build pages, send the first, attach paging buttons if needed."""
     pages = build_pages(entries, per_page=per_page, unit=unit,
-                        show_detail=show_detail)
+                        show_detail=show_detail, medals=medals)
     factory = make_embed_factory(title=title, subtitle=subtitle,
                                  footer=footer, color=color)
     view = LeaderboardView(pages, factory, ctx.author.id)

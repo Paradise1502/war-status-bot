@@ -48,14 +48,16 @@ _version = (0.0, None)          # (checked at, version string)
 
 
 async def data_version():
-    """Changes whenever a scan or export is ingested or deleted. Checked at most every 20 s."""
+    """Changes whenever a scan, export or exclusion is added or removed. Checked at most every 20 s."""
     global _version
     now = time.monotonic()
     if now - _version[0] < 20 and _version[1] is not None:
         return _version[1]
     async with db.pool().acquire() as conn:
-        row = await conn.fetchrow("SELECT max(ingested_at)::text AS t, count(*) AS n FROM scan_meta")
-    _version = (now, f"{row['t']}|{row['n']}")
+        row = await conn.fetchrow(
+            "SELECT max(ingested_at)::text AS t, count(*) AS n, "
+            "(SELECT max(added_at)::text || '|' || count(*) FROM excluded_ids) AS x FROM scan_meta")
+    _version = (now, f"{row['t']}|{row['n']}|{row['x']}")
     return _version[1]
 
 

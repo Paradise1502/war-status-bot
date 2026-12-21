@@ -521,9 +521,23 @@ async def zone_result(season, zone, per_server, detail):
             "top_a": await _top_merits(a_servers, season, zone["merits_window"], limit=3),
             "top_b": await _top_merits(b_servers, season, zone["merits_window"], limit=3),
         })
-    finished = bool(zone.get("end")) and date.today() >= zone["end"]
+    finished = await _zone_finished(season, zone)
     return {"fights": fights, "finished": finished, "alliances": detail["table"][:3],
             "text": _result_text(season, zone, fights, detail["table"][:3], finished)}
+
+
+async def _zone_finished(season, zone):
+    """Over once the exports of its last day are in, or two days later if one never arrives."""
+    end, today = zone.get("end"), date.today()
+    if not end or today <= end:
+        return False
+    if today > end + timedelta(days=2):
+        return True
+    for srv in zone["servers"]:
+        newest = await db.get_latest_dates(data.merits_dataset(srv, season), n=1)
+        if newest and newest[0] < end:
+            return False
+    return True
 
 
 def _result_text(season, zone, fights, podium, finished):

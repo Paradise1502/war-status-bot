@@ -12,7 +12,8 @@ from datetime import date
 from unittest import mock
 
 import db
-from web import app, auth, config, data
+import lb
+from web import app, auth, config, data, insights
 
 
 class Windows(unittest.TestCase):
@@ -79,6 +80,46 @@ class WindowDates(unittest.TestCase):
 
     def test_zone_without_an_export_yet(self):
         self.assertEqual(self.resolve("sos3b_s375", "2026-12-21..2027-01-01")[:2], (None, None))
+
+
+class CommandArguments(unittest.TestCase):
+    def parse(self, *args):
+        with mock.patch.dict(lb.SERVER_NAMES, {"60": "DICE", "375": "NVR"}):
+            opts, _ = lb.parse_args(args, ["sos8"], "sos8")
+        return opts["server"], opts["limit"]
+
+    def test_small_server_numbers(self):
+        self.assertEqual(self.parse("60", "50"), ("60", 50))
+        self.assertEqual(self.parse("50", "60"), ("60", 50))
+        self.assertEqual(self.parse("60"), ("375", 60))          # alone it's a count
+        self.assertEqual(self.parse("375", "60"), ("375", 60))
+        self.assertEqual(self.parse("dice", "60"), ("60", 60))
+
+
+class ZoneFinished(unittest.TestCase):
+    def finished(self, today, newest):
+        zone = {"end": date(2026, 12, 24), "servers": ["375"]}
+        fake = mock.Mock(wraps=date)
+        fake.today.return_value = today
+        with mock.patch.object(insights, "date", fake), \
+             mock.patch.object(db, "get_latest_dates", mock.AsyncMock(return_value=[newest])):
+            return asyncio.run(insights._zone_finished("sos3b", zone))
+
+    def test_waits_for_the_last_export(self):
+        self.assertFalse(self.finished(date(2026, 12, 24), date(2026, 12, 24)))   # last day still running
+        self.assertFalse(self.finished(date(2026, 12, 25), date(2026, 12, 23)))   # its export isn't in yet
+        self.assertTrue(self.finished(date(2026, 12, 25), date(2026, 12, 24)))
+        self.assertTrue(self.finished(date(2026, 12, 27), date(2026, 12, 23)))    # never arrived: don't wait forever
+
+
+class DiscordSlow(unittest.TestCase):
+    def test_timeout_counts_as_discord_down(self):
+        class Slow:
+            def get(self, *a, **k): return self
+            async def __aenter__(self): raise TimeoutError
+            async def __aexit__(self, *a): pass
+        with mock.patch.object(auth, "http", Slow), self.assertRaises(auth.DiscordUnavailable):
+            asyncio.run(auth._get_json("https://discord.test", {}))
 
 
 class Pages(unittest.TestCase):
