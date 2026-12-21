@@ -497,7 +497,6 @@ SCAN_ROWS = [
     # key, label, scan column
     ("kills", "Kills", "units_killed"),
     ("t5_kills", "T5 kills", "killcount_t5"),
-    ("deads", "Deads", "units_dead"),
     ("healed", "Units healed", "units_healed"),
     ("mana", "Mana gathered", "mana"),
 ]
@@ -511,6 +510,8 @@ MERIT_ROWS = [
     ("cavalry", "Cavalry merits", "Cavalry Only"),
     ("archer", "Archer merits", "Marksman Only"),
     ("magic", "Magic merits", "Magic Only"),
+    # Felix 12-21: deads from the export (T4+T5), scans can be days late
+    ("deads", "T4/T5 deads", lambda get: get("T4 Deaths") + get("T5 Deaths")),
     ("heal_mana", "Mana used (healing)", lambda get: healing_mana(get("T5 Healed"), get("T4 Healed"))),
     ("t5_healed", "T5 healed", "T5 Healed"),
     ("t4_healed", "T4 healed", "T4 Healed"),

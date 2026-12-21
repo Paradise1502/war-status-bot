@@ -471,9 +471,9 @@ async def player_page(request: Request, lord_id: str):
             charts.line_chart, [(r["date"], r["power"]) for r in hist], label="Highest power", width=750), True))
         chart_list.append(("Mana gathered per day", "bars", charts.bar_chart(
             insights._daily(hist, "mana"), label="Mana gathered per day"), False))
-        for key, label in (("kills", "Kills"), ("deads", "Deads"), ("healed", "Units healed")):
+        for key, label, h in (("kills", "Kills", hist), ("deads", "T4/T5 deads", mh), ("healed", "Units healed", hist)):
             chart_list.append((f"{label} per day", "bars", charts.bar_chart(
-                insights._daily(hist, key), label=f"{label} per day"), False))
+                insights._daily(h, key), label=f"{label} per day"), False))
         merit_days = insights._daily(mh, "merits")
         if mh and not merit_days:
             merit_days = [(mh[0]["date"], mh[0]["merits"])]

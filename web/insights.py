@@ -74,6 +74,7 @@ async def player(season, lord_id):
             out["merits_history"].append({
                 "date": r["scan_date"], "merits": get("Total Merits"), "enemy": get("Enemy Merits"),
                 "heal_mana": data.healing_mana(get("T5 Healed"), get("T4 Healed")),
+                "deads": get("T4 Deaths") + get("T5 Deaths"),
             })
             if not out["found"]:
                 out.update(found=True, name=d.get("Character Name") or "?", server=server,
@@ -103,8 +104,8 @@ async def player(season, lord_id):
                 out["ranks"].append(row)
 
         out["dead_req"] = dead_requirement(out.get("highest_power", 0)) if DEAD_REQUIREMENTS else None
-        if out["dead_req"] and len(out["scan_history"]) >= 2:
-            out["season_deads"] = max(0, out["scan_history"][-1]["deads"] - out["scan_history"][0]["deads"])
+        if out["dead_req"] and out["merits_history"]:
+            out["season_deads"] = out["merits_history"][-1]["deads"]  # export counts from season start
         return out
     return await data.cached(("player", season, str(lord_id)), load)
 
@@ -116,7 +117,7 @@ HEADLINE = [
     ("mana", "Mana gathered", "scan_history", "mana"),
     ("heal_mana", "Mana used on healing", "merits_history", "heal_mana"),
     ("merits", "Merits", "merits_history", "merits"),
-    ("deads", "Deads", "scan_history", "deads"),
+    ("deads", "T4/T5 deads", "merits_history", "deads"),
     ("kills", "Kills", "scan_history", "kills"),
 ]
 
@@ -179,7 +180,7 @@ async def player_extras(season, lord_id, info):
             p = prog["players"][0] if prog["players"] else {}
             stats = {
                 "merits": p.get("merits", {}).get("total"), "enemy": p.get("merits", {}).get("enemy"),
-                "kills": p.get("scan", {}).get("kills"), "deads": p.get("scan", {}).get("deads"),
+                "kills": p.get("scan", {}).get("kills"), "deads": p.get("merits", {}).get("deads"),
                 "healed": p.get("scan", {}).get("healed"), "mana": p.get("scan", {}).get("mana"),
                 "heal_mana": p.get("merits", {}).get("heal_mana"),
             }
@@ -238,7 +239,7 @@ COMPARE_ROWS = [
     ("merits", "Merits", "merits_history", "merits"),
     ("enemy", "Enemy merits", "merits_history", "enemy"),
     ("kills", "Kills", "scan_history", "kills"),
-    ("deads", "Deads", "scan_history", "deads"),
+    ("deads", "T4/T5 deads", "merits_history", "deads"),
     ("healed", "Units healed", "scan_history", "healed"),
     ("mana", "Mana gathered", "scan_history", "mana"),
     ("heal_mana", "Mana used on healing", "merits_history", "heal_mana"),

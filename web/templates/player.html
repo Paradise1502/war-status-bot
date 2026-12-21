@@ -56,8 +56,8 @@
       <div class="panel gain"><div class="label">Merits</div>
         <div class="value" {% if mh %}data-count{% endif %}>{% if mh %}{{ mh[-1].merits|fmt }}{% else %}–{% endif %}</div>
         <div class="foot"><span>{% if mh %}{{ mh[-1].enemy|fmt }} from enemies{% endif %}</span></div>{{ recent('merits') }}</div>
-      <div class="panel gain"><div class="label">Deads this season</div>
-        <div class="value" {% if sh|length > 1 %}data-count{% endif %}>{% if sh|length > 1 %}{{ (sh[-1].deads - sh[0].deads)|fmt }}{% else %}–{% endif %}</div>
+      <div class="panel gain"><div class="label">T4/T5 deads this season</div>
+        <div class="value" {% if mh %}data-count{% endif %}>{% if mh %}{{ mh[-1].deads|fmt }}{% else %}–{% endif %}</div>
         <div class="foot"><span>{% if info.dead_req %}Requirement {{ info.dead_req|fmt }}{% endif %}</span>
           {% if info.dead_req %}<span class="rankpill {% if (info.season_deads|default(0)) >= info.dead_req %}top{% endif %}">{{ ((info.season_deads|default(0)) / info.dead_req * 100)|round|int }}%</span>{% endif %}</div>
         {% if info.dead_req %}<div class="pct"><i style="width: {{ [100 * (info.season_deads|default(0)) / info.dead_req, 100]|min|round(1) }}%"></i></div>{% endif %}
@@ -103,7 +103,7 @@
     <div class="zc-main"><b>{{ z.stats.merits|fmt if z.stats.merits is not none else '–' }}</b><small>merits{% if z.ranks.merits %} · <span class="rankpill {% if z.ranks.merits <= 10 %}top{% endif %}">#{{ z.ranks.merits }}</span>{% endif %}</small></div>
     <dl class="zc-stats">
       <div><dt>Kills</dt><dd>{{ z.stats.kills|fmt if z.stats.kills is not none else '–' }}{% if z.ranks.kills %} <i>#{{ z.ranks.kills }}</i>{% endif %}</dd></div>
-      <div><dt>Deads</dt><dd>{{ z.stats.deads|fmt if z.stats.deads is not none else '–' }}</dd></div>
+      <div><dt>T4/T5 deads</dt><dd>{{ z.stats.deads|fmt if z.stats.deads is not none else '–' }}</dd></div>
       <div><dt>Healed</dt><dd>{{ z.stats.healed|fmt if z.stats.healed is not none else '–' }}</dd></div>
       <div><dt>Mana gathered</dt><dd>{{ z.stats.mana|fmt if z.stats.mana is not none else '–' }}</dd></div>
       <div><dt>Mana used</dt><dd>{{ z.stats.heal_mana|fmt if z.stats.heal_mana is not none else '–' }}</dd></div>
