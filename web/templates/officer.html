@@ -41,13 +41,13 @@
 
 <div class="grid cols-3" data-enter="3">
   <section class="panel">
-    <div class="panel-head"><h2>{% if behind.requirement %}Below the dead requirement{% else %}Lowest deads{% endif %}</h2></div>
+    <div class="panel-head"><h2>{% if behind.requirement %}Below the dead requirement{% else %}Lowest T4/T5 deads{% endif %}</h2></div>
     {% if behind.error %}<p class="muted">{{ behind.error }}</p>{% else %}
     <table><tbody>
       {% for e in behind.deads %}<tr>{{ rank_cell(loop.index) }}{{ player_cell(e, season) }}<td class="n">{{ e.value|fmt }}{% if e.required %}<span class="rk">{{ e.pct|round|int }}% of {{ e.required|fmt }}</span>{% endif %}</td></tr>
       {% else %}<tr><td class="muted">Nobody is behind.</td></tr>{% endfor %}
     </tbody></table>
-    {% if not behind.requirement %}<p class="fine">No dead requirement is set this season, so this lists the lowest deads (NVR, 50M+).</p>{% endif %}
+    {% if not behind.requirement %}<p class="fine">No dead requirement is set this season, so this lists the lowest T4/T5 deads (NVR, 50M+, only tracks T4 and T5).</p>{% endif %}
     {% endif %}
   </section>
   <section class="panel">

@@ -26,6 +26,11 @@ lb.SERVER_NAMES.update(ALL_SERVERS)
 MIN_POWER = 50_000_000          # the bot's MIN_POWER for team totals and ranks
 
 
+def t45_deads(get):
+    """T4 + T5 Deaths from the export. Felix 12-21: deads only track T4/T5."""
+    return get("T4 Deaths") + get("T5 Deaths")
+
+
 def healing_mana(t5, t4):
     """Mana spent healing, same rates as !toprssheal."""
     return int(t5 * MANA_PER_T5 + t4 * MANA_PER_T4)
@@ -440,7 +445,7 @@ async def overview(season):
             headers, rows = lb.as_dicts(gains)
             col = lambda *n: lb.find_col(headers, *n)
             c_srv, c_hp = col("home_server"), col("highest_power")
-            sums = {"mana": 0, "units_killed": 0, "units_dead": 0, "units_healed": 0}
+            sums = {"mana": 0}
             cols = {k: col(k) for k in sums}
             players = 0
             for r in rows:
@@ -465,7 +470,7 @@ async def overview(season):
             c_hp = col("Historical Highest Power")
             c_total, c_enemy = col("Total Merits"), col("Enemy Merits")
             c_t5, c_t4 = col("T5 Healed"), col("T4 Healed")
-            total = enemy = t5 = t4 = players = 0
+            total = enemy = t5 = t4 = players = deads = 0
             for r in rows:
                 if lb.to_int(r.get(c_hp, 0)) < MIN_POWER:
                     continue
@@ -474,6 +479,7 @@ async def overview(season):
                 enemy += lb.to_int(r.get(c_enemy, 0))
                 t5 += lb.to_int(r.get(c_t5, 0))
                 t4 += lb.to_int(r.get(c_t4, 0))
+                deads += lb.to_int(r.get(col("T4 Deaths"), 0)) + lb.to_int(r.get(col("T5 Deaths"), 0))
             merits_args = dict(id_col=ID_COLUMN_MERITS, name_col="Character Name",
                                power_col="Historical Highest Power", server_col=None,
                                min_power=MIN_POWER, limit=10)
@@ -483,7 +489,8 @@ async def overview(season):
             top_merits, _ = lb.rank_table(data, "Total Merits", **merits_args)
             out["merits"] = {
                 "label": label, "players": players, "total": total, "enemy": enemy,
-                "heal_mana": healing_mana(t5, t4), "top_heal": top_heal, "top_merits": top_merits,
+                "heal_mana": healing_mana(t5, t4), "top_heal": top_heal,
+                "deads": deads, "healed": t4 + t5, "top_merits": top_merits,
             }
         return out
     return await cached(("overview", season), load)
@@ -495,9 +502,6 @@ async def overview(season):
 
 SCAN_ROWS = [
     # key, label, scan column
-    ("kills", "Kills", "units_killed"),
-    ("t5_kills", "T5 kills", "killcount_t5"),
-    ("healed", "Units healed", "units_healed"),
     ("mana", "Mana gathered", "mana"),
 ]
 
@@ -511,7 +515,8 @@ MERIT_ROWS = [
     ("archer", "Archer merits", "Marksman Only"),
     ("magic", "Magic merits", "Magic Only"),
     # Felix 12-21: deads from the export (T4+T5), scans can be days late
-    ("deads", "T4/T5 deads", lambda get: get("T4 Deaths") + get("T5 Deaths")),
+    ("deads", "T4/T5 deads", t45_deads),
+    ("healed", "Units healed (resources)", lambda get: get("T4 Healed") + get("T5 Healed")),
     ("heal_mana", "Mana used (healing)", lambda get: healing_mana(get("T5 Healed"), get("T4 Healed"))),
     ("t5_healed", "T5 healed", "T5 Healed"),
     ("t4_healed", "T4 healed", "T4 Healed"),
@@ -708,7 +713,7 @@ async def movers(season, limit=5):
         else:
             gains = lb.materialize_gains(win["latest"], win["prev"], id_col="lord_id")
             boards = {}
-            for key, col in (("kills", "units_killed"), ("mana", "mana"), ("deads", "units_dead")):
+            for key, col in (("mana", "mana"),):
                 boards[key], _ = lb.rank_table(gains, col, server=home, min_power=25_000_000,
                                                limit=limit, drop_zero=True)
             # Who left NVR's server, or joined it, between the two scans
@@ -738,9 +743,11 @@ async def movers(season, limit=5):
                 data = strip_excluded(data, await exclusions(), ID_COLUMN_MERITS)
             label = f"Exports {dates[1]} to {dates[0]}"
         if data:
-            top, _ = lb.rank_table(data, "Total Merits", id_col=ID_COLUMN_MERITS, name_col="Character Name",
-                                   power_col="Historical Highest Power", server_col=None,
-                                   min_power=MIN_POWER, limit=limit, drop_zero=True)
-            out["merits"] = {"label": label, "top": top}
+            args = dict(id_col=ID_COLUMN_MERITS, name_col="Character Name",
+                        power_col="Historical Highest Power", server_col=None,
+                        min_power=MIN_POWER, limit=limit, drop_zero=True)
+            top, _ = lb.rank_table(data, "Total Merits", **args)
+            deads, _ = lb.rank_table(data, t45_deads, **args)
+            out["merits"] = {"label": label, "top": top, "deads": deads}
         return out
     return await cached(("movers", season), load)

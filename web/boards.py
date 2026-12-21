@@ -52,15 +52,11 @@ BOARDS = [
          source="merits", value=_heal_mana, unit="mana",
          extras={"t5": "T5 Healed", "t4": "T4 Healed"},
          note="T5 healed x 60 + T4 healed x 15."),
-    # Combat
-    dict(key="kills", group="Combat", title="Kills", command="!topkills",
-         source="scan", value="units_killed", min_power=25_000_000),
-    dict(key="t5", group="Combat", title="T5 kills", command="!topt5",
-         source="scan", value="killcount_t5", min_power=25_000_000),
-    dict(key="deads", group="Combat", title="Dead units", command="!topdeads",
-         source="scan", value="units_dead", min_power=25_000_000),
-    dict(key="healed", group="Combat", title="Units healed", command="!topheal",
-         source="scan", value="units_healed", min_power=25_000_000),
+    # Combat (Felix 12-21: no kills or scan heals; deads from the export, T4/T5 only)
+    dict(key="deads", group="Combat", title="T4/T5 deads", command="!topdeads",
+         source="merits", value=data.t45_deads, min_power=25_000_000,
+         extras={"t5": "T5 Deaths", "t4": "T4 Deaths"},
+         note="Only tracks T4 and T5 deaths, from the daily export."),
     # Building
     dict(key="build", group="Building", title="Build time", command="!topbuild",
          source="merits", value="Build Time"),

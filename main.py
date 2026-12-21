@@ -1673,8 +1673,8 @@ async def get_merits_window(server, window=None, include_excluded=False, season=
 
 
 # -----------------------------------------------------------------------------
-# Merits come from the daily merits exports (always current). Deads, healed,
-# kills and mana still come from the scans. These helpers let scan-based
+# Merits and T4/T5 deads come from the daily merits exports (always current).
+# Mana still comes from the scans. These helpers let scan-based
 # commands swap in export merits, falling back to the scan when a server has
 # no export.
 # -----------------------------------------------------------------------------
@@ -1828,20 +1828,25 @@ def _dead_req_detail(e):
     return f"   └ {icon} `{pct:.0f}%` of {lb.fmt(req)} required"
 
 
+# Felix 12-21: deads are T4 + T5 Deaths from the daily export (only tracks T4/T5)
+def t45_deads(get):
+    return get("T4 Deaths") + get("T5 Deaths")
+
+
 @bot.command(aliases=["td"])
 async def topdeads(ctx, *args):
-    """!topdeads [server] [count] [window] — e.g. !topdeads 357 50 7d"""
-    await run_scan_leaderboard(ctx, args, title="Dead Units", emoji="💀",
-                               value="units_dead", top=True,
-                               detail=_dead_req_detail if DEAD_REQUIREMENTS else None)
+    """!topdeads [server] [count] [window] — e.g. !topdeads 357 50 7d. T4/T5 only, from the daily export."""
+    await run_merits_leaderboard(ctx, args, title="T4/T5 Deads (only tracks T4/T5)", emoji="💀",
+                                 value=t45_deads, top=True, min_power=25_000_000,
+                                 detail=_dead_req_detail if DEAD_REQUIREMENTS else None)
 
 
 @bot.command(aliases=["ld"])
 async def lowdeads(ctx, *args):
-    await run_scan_leaderboard(ctx, args, title="Dead Units", emoji="🔻",
-                               value="units_dead", top=False,
-                               min_power=50_000_000,
-                               detail=_dead_req_detail if DEAD_REQUIREMENTS else None)
+    await run_merits_leaderboard(ctx, args, title="T4/T5 Deads (only tracks T4/T5)", emoji="🔻",
+                                 value=t45_deads, top=False,
+                                 min_power=50_000_000,
+                                 detail=_dead_req_detail if DEAD_REQUIREMENTS else None)
 
 
 @bot.command(aliases=["tm"])
@@ -1859,28 +1864,10 @@ async def lowmerits(ctx, *args):
                                  min_power=50_000_000)
 
 
-@bot.command(aliases=["tk"])
-async def topkills(ctx, *args):
-    await run_scan_leaderboard(ctx, args, title="Kills", emoji="⚔️",
-                               value="units_killed", top=True)
-
-
-@bot.command(aliases=["th"])
-async def topheal(ctx, *args):
-    await run_scan_leaderboard(ctx, args, title="Units Healed", emoji="❤️",
-                               value="units_healed", top=True)
-
-
 @bot.command(aliases=["tmana"])
 async def topmana(ctx, *args):
     await run_scan_leaderboard(ctx, args, title="Mana Gathered", emoji="💧",
                                value="mana", top=True)
-
-
-@bot.command()
-async def topt5(ctx, *args):
-    await run_scan_leaderboard(ctx, args, title="T5 Kills", emoji="🟥",
-                               value="killcount_t5", top=True)
 
 
 @bot.command()
@@ -2456,12 +2443,9 @@ async def groupstats(ctx, *args):
         id_idx     = find_idx("lord_id", 0)
         name_idx   = find_idx("name", 1)
         power_idx  = find_idx("highest_power", 2)
-        kills_idx  = find_idx("units_killed", 9) 
         merits_idx = find_idx("merits", 11) 
-        heal_idx   = find_idx("units_healed", 18)
-        dead_idx   = find_idx("units_dead", 17)
 
-        max_needed_idx = max(heal_idx, kills_idx, merits_idx, power_idx, dead_idx)
+        max_needed_idx = max(merits_idx, power_idx)
 
         prev_map = {
             str(row[id_idx]).strip(): row for row in data_prev[1:]
@@ -2469,8 +2453,8 @@ async def groupstats(ctx, *args):
         }
 
         group_data = {
-            "Sun":  {"power": 0, "kills": 0, "deads": 0, "heals": 0, "merits": 0, "players": []},
-            "Moon": {"power": 0, "kills": 0, "deads": 0, "heals": 0, "merits": 0, "players": []}
+            "Sun":  {"power": 0, "deads": 0, "merits": 0, "players": []},
+            "Moon": {"power": 0, "deads": 0, "merits": 0, "players": []}
         }
 
         # Merits from the daily export (always current); scan only as fallback
@@ -2486,26 +2470,21 @@ async def groupstats(ctx, *args):
             if prev_row is None: continue
 
             # Safely calculate gains with a floor of 0 to prevent sheet correction bugs
-            kills_gain  = max(0, to_int(row[kills_idx]) - to_int(prev_row[kills_idx]))
-            deads_gain  = max(0, to_int(row[dead_idx]) - to_int(prev_row[dead_idx]))
-            heals_gain  = max(0, to_int(row[heal_idx]) - to_int(prev_row[heal_idx]))
+            # T4/T5 deads from the export (Felix 12-21); no export, no deads
+            deads_gain  = export_value(em, lid, "T4 Deaths") + export_value(em, lid, "T5 Deaths")
             merits_gain = (export_value(em, lid, "Total Merits") if em is not None else
                            max(0, to_int(row[merits_idx]) - to_int(prev_row[merits_idx])))
 
             p_gain = {
                 "name": row[name_idx],
                 "power": to_int(row[power_idx]),
-                "kills": kills_gain,
                 "deads": deads_gain,
-                "heals": heals_gain,
                 "merits": merits_gain
             }
 
             g_stats = group_data[group]
             g_stats["power"]  += p_gain["power"]
-            g_stats["kills"]  += p_gain["kills"]
             g_stats["deads"]  += p_gain["deads"]
-            g_stats["heals"]  += p_gain["heals"]
             g_stats["merits"] += p_gain["merits"]
             g_stats["players"].append(p_gain)
 
@@ -2525,9 +2504,7 @@ async def groupstats(ctx, *args):
                 f"```yaml\n"
                 f"Power:  {fmt(power)}\n"
                 f"Merits: {fmt(merits)}\n"
-                f"Kills:  {fmt(stats['kills'])}\n"
-                f"Deads:  {fmt(stats['deads'])}\n"
-                f"Heals:  {fmt(stats['heals'])}\n"
+                f"T4/T5 deads: {fmt(stats['deads'])}\n"
                 f"Eff:    {efficiency:.2f}%\n"
                 f"```"
             )
@@ -2662,7 +2639,10 @@ async def groupleaderboard(ctx, *args):
                 else:
                     merits_gain = max(0, to_int(row[merits_idx]) - to_int(prev_row[merits_idx]))
                     inf_val = inf_map.get(lid, 0)
-                deads_gain  = max(0, to_int(row[dead_idx]) - to_int(prev_row[dead_idx]))
+                # T4/T5 deads from the export when there is one (Felix 12-21)
+                deads_gain  = (export_value(em, lid, "T4 Deaths") + export_value(em, lid, "T5 Deaths")
+                               if em is not None else
+                               max(0, to_int(row[dead_idx]) - to_int(prev_row[dead_idx])))
 
                 score = (merits_gain * 1) + (inf_val * 2) + (deads_gain * 5)
 
@@ -2720,7 +2700,7 @@ async def groupleaderboard(ctx, *args):
                 title="🏆 Group Leaderboard — Sun vs Moon",
                 description=(
                     f"**{prev_title}**  ➜  **{latest_title}**\n"
-                    f"Scoring: 🧠 Merits ×1 · ⚔️ Infantry ×2 · 💀 Deads ×5\n\n"
+                    f"Scoring: 🧠 Merits ×1 · ⚔️ Infantry ×2 · 💀 T4/T5 deads ×5\n\n"
                     f"{lead_text}"
                 ),
                 color=0x2F3136
@@ -3248,7 +3228,7 @@ async def farmcheck(ctx, farm_id: str):
 # =============================================================================
 # !progress — one player's full profile
 # =============================================================================
-# Scan stats (power, kills, deads, healed, mana) plus the merits breakdown from
+# Scan stats (power, mana) plus the merits breakdown from
 # the export of whichever server the player is on. Season to date by default,
 # or any window: !progress 123456 7d
 # =============================================================================
@@ -3335,6 +3315,7 @@ async def get_merits_profile(server, lord_id, window=None, min_power=50_000_000,
         "destroy":   stat("Destruction Time"),
         "t4_dead":   stat("T4 Deaths"),
         "t5_dead":   stat("T5 Deaths"),
+        "t45_dead":  stat(t45_deads),
     }
     return profile, label
 
@@ -3400,9 +3381,6 @@ async def progress(ctx, *args):
             server_idx = idx("home_server")
             power_idx  = idx("highest_power")
             merit_idx  = idx("merits")
-            kills_idx  = idx("units_killed")
-            dead_idx   = idx("units_dead")
-            healed_idx = idx("units_healed")
             mana_g_idx = idx("mana")
 
             target = str(lord_id).strip()
@@ -3447,9 +3425,6 @@ async def progress(ctx, *args):
             power_gain = gain(power_idx)
             merits_now = val(row_latest, merit_idx)
             merits_gain = gain(merit_idx)
-            kills_gain = gain(kills_idx)
-            dead_gain  = gain(dead_idx)
-            heal_gain  = gain(healed_idx)
             mana_gain  = gain(mana_g_idx)
             merit_ratio = (merits_now / power_now * 100) if power_now else 0
 
@@ -3509,45 +3484,10 @@ async def progress(ctx, *args):
             r_merits = rank_total(merit_idx)
             rm_gain  = rank_gain(merit_idx)
             r_ratio  = rank_ratio() 
-            r_kills  = rank_gain(kills_idx)
-            r_dead   = rank_gain(dead_idx)
-            r_heal   = rank_gain(healed_idx)
             r_mana   = rank_gain(mana_g_idx)
 
-            rt_kills = rank_total(kills_idx)
-            rt_dead  = rank_total(dead_idx)
-            rt_heal  = rank_total(healed_idx)
             rt_mana  = rank_total(mana_g_idx)
 
-            # Requirement progress always measures the SEASON, not the window
-            season_dead_gain = dead_gain
-            if window and DEAD_REQUIREMENTS:
-                sw = await get_window_data(season, None)
-                if sw:
-                    sh = sw["latest"][0]
-                    c_id = lb.find_col(sh, "lord_id")
-                    c_dd = lb.find_col(sh, "units_dead")
-                    if c_id and c_dd:
-                        i_id, i_dd = sh.index(c_id), sh.index(c_dd)
-                        cur = next((r for r in sw["latest"][1:]
-                                    if i_id < len(r) and str(r[i_id]).strip() == target), None)
-                        old = next((r for r in sw["prev"][1:]
-                                    if i_id < len(r) and str(r[i_id]).strip() == target), None)
-                        if cur and old:
-                            season_dead_gain = max(
-                                0, lb.to_int(cur[i_dd]) - lb.to_int(old[i_dd])
-                            )
-
-            req = dead_requirement(power_now)
-            req_pct = (season_dead_gain / req * 100) if req else 0
-            if not req:
-                req_line = None
-            elif req_pct >= 100:
-                req_line = f"✅ **{req_pct:.0f}%** of {lb.fmt(req)}"
-            elif req_pct >= 75:
-                req_line = f"🟡 **{req_pct:.0f}%** of {lb.fmt(req)}"
-            else:
-                req_line = f"🔴 **{req_pct:.0f}%** of {lb.fmt(req)}"
 
             # Merits come from the daily merits export when this server has
             # one (always current); the scan's merits are only a fallback.
@@ -3564,6 +3504,26 @@ async def progress(ctx, *args):
                 merits_now, r_merits, _ = season_profile["total"]
                 merits_gain, rm_gain, _ = profile["total"]
                 merit_ratio, r_ratio, _ = season_profile["ratio"]
+
+            # T4/T5 deads from the export (Felix 12-21: only tracks T4/T5)
+            deads_field = None
+            if merits_from_export:
+                d_total, rd_total, _ = season_profile["t45_dead"]
+                d_gain, rd_gain, _ = profile["t45_dead"]
+                deads_field = (d_total, d_gain, rd_total, rd_gain)
+
+            # Requirement progress always measures the SEASON, not the window
+            req = dead_requirement(power_now)
+            season_dead_gain = deads_field[0] if deads_field else 0
+            req_pct = (season_dead_gain / req * 100) if req else 0
+            if not req:
+                req_line = None
+            elif req_pct >= 100:
+                req_line = f"✅ **{req_pct:.0f}%** of {lb.fmt(req)}"
+            elif req_pct >= 75:
+                req_line = f"🟡 **{req_pct:.0f}%** of {lb.fmt(req)}"
+            else:
+                req_line = f"🔴 **{req_pct:.0f}%** of {lb.fmt(req)}"
 
             def rk(r):
                 return f" `#{r}`" if r else ""
@@ -3601,15 +3561,10 @@ async def progress(ctx, *args):
             embed.add_field(name="💧 Mana gathered",
                             value=stat_field(val(row_latest, mana_g_idx), mana_gain, rt_mana, r_mana),
                             inline=True)
-            embed.add_field(name="⚔️ Kills",
-                            value=stat_field(val(row_latest, kills_idx), kills_gain, rt_kills, r_kills),
-                            inline=True)
-            embed.add_field(name="💀 Deads",
-                            value=stat_field(val(row_latest, dead_idx), dead_gain, rt_dead, r_dead)
+            embed.add_field(name="💀 T4/T5 deads",
+                            value=(stat_field(*deads_field) + "\n*only tracks T4/T5*" if deads_field
+                                   else "*needs a merits export*")
                                   + (f"\n{req_line}" if req_line else ""),
-                            inline=True)
-            embed.add_field(name="❤️ Healed",
-                            value=stat_field(val(row_latest, healed_idx), heal_gain, rt_heal, r_heal),
                             inline=True)
 
             embed.add_field(
@@ -3734,9 +3689,8 @@ def healing_mana_cost(t5, t4):
 # -----------------------------------------------------------------------------
 
 SCAN_STATS = [
-    ("kills",  "⚔️", "Kills",  "units_killed"),
-    ("dead",   "💀", "Deads",  "units_dead"),
-    ("healed", "❤️", "Units Healed", "units_healed"),
+    # Deads are replaced by the export's T4 + T5 Deaths where there is one (Felix 12-21)
+    ("dead",   "💀", "T4/T5 deads",  "units_dead"),
     ("merits", "🧠", "Merits", "merits"),
 ]
 
@@ -3973,11 +3927,12 @@ async def build_matchup_embed(team_a, team_b, win, window, season, season_label)
         if m is not None and merit_label is None:
             merit_label = lbl
 
-    # Merits come from each kingdom's daily export when it has one; the scan
-    # is only the fallback. Deads, healed and kills stay on the scan.
+    # Merits and T4/T5 deads come from each kingdom's daily export when it has
+    # one; the scan is only the fallback.
     for s in servers:
         if merits[s]:
             scan[s]["merits"] = merits[s]["total"]
+            scan[s]["dead"] = merits[s]["t4_dead"] + merits[s]["t5_dead"]
     merits_from_scan = [s for s in servers if not merits[s] and scan[s]["players"]]
 
     a = _sum_totals(scan[s] for s in team_a)
@@ -4034,7 +3989,7 @@ async def build_matchup_embed(team_a, team_b, win, window, season, season_label)
             line = (
                 f"{icon} **{lb.server_label(s)}** · {t['players']} "
                 f"player{'s' if t['players'] != 1 else ''}\n"
-                f"⚡ `{pcs}` · ⚔️ `{lb.fmt(t['kills'])}` · "
+                f"⚡ `{pcs}` · "
                 f"💀 `{lb.fmt(t['dead'])}` · 🧠 `{lb.fmt(t['merits'])}`"
             )
             if merits[s]:
@@ -4373,8 +4328,8 @@ def scan_age_note(latest_title):
     days = (datetime.now(UTC).date() - d).days
     if days <= 1:
         return ""
-    return (f"\n⚠️ Newest scan is {days} days old — deads, kills, healed and "
-            f"mana may be behind (merits are current).")
+    return (f"\n⚠️ Newest scan is {days} days old — mana may be behind "
+            f"(merits and T4/T5 deads are current).")
 
 
 def _season_running(today=None):
@@ -4420,7 +4375,7 @@ async def automation_loop():
                     if last_scan else "never this season")
             await channel.send(
                 f"<@{SCAN_REMINDER_USER_ID}> 📸 **Scan reminder** — the last scan was {when}. "
-                f"Deads, kills, healed and mana stay behind until the next `!ingest {DEFAULT_SEASON}`.",
+                f"Mana gathered stays behind until the next `!ingest {DEFAULT_SEASON}`.",
                 allowed_mentions=discord.AllowedMentions(users=[discord.Object(SCAN_REMINDER_USER_ID)],
                                                          roles=False, everyone=False),
             )
@@ -6281,7 +6236,7 @@ HELP_CATEGORIES = {
     "scans": {
         "emoji": "🏆",
         "label": "Scan Leaderboards",
-        "desc": "Kills, deads, merits, healing, mana",
+        "desc": "Merits, T4/T5 deads, mana",
     },
     "merits": {
         "emoji": "⚔️",
@@ -6318,7 +6273,7 @@ def _help_embed(key, is_admin=False):
             "**`!link <lord_id>`** — do this once. After that `!progress` "
             "needs no ID. `!unlink` to undo.\n\n"
             "**`!progress [lord_id]`**  ·  alias `!stats`\n"
-            "Full profile: power, merits, kills, deads, healing, mana. Each "
+            "Full profile: power, merits, T4/T5 deads, mana. Each "
             "stat shows the **total** on top and the **gain** for your chosen "
             "window underneath, both with server ranks. Troop-type merits, RSS "
             "healing and build stats appear too if a merits export exists for "
@@ -6339,22 +6294,22 @@ def _help_embed(key, is_admin=False):
 
     elif key == "scans":
         embed.description = (
-            "**Merits** come from the daily export, updated twice a day. "
-            "**Deads, kills, healed and mana** come from the scans, so they're as "
+            "**Merits** and **T4/T5 deads** come from the daily export, updated twice a day "
+            "(deads only track T4/T5). **Mana** comes from the scans, so it's as "
             "fresh as the last scan.\n\n"
-            "**Merits** (daily export)\n"
+            "**Daily export**\n"
             "`!topmerits` `!lowmerits`\n"
+            "`!topdeads` `!lowdeads` — T4/T5 deads\n"
             "`!topefficiency` — merits per 1M power\n\n"
             "**From the scans**\n"
-            "`!topdeads` `!lowdeads` `!topkills` `!topheal` `!topmana`\n"
-            "`!topt5` — T5 kills\n\n"
+            "`!topmana`\n\n"
             "```\n"
             "!topmerits              top 10, server 375\n"
             "!topmerits 357 50       top 50 on YSS\n"
             "!topmerits all 20       every server with an export\n"
             "!topdeads 357 25 7d     last 7 days\n"
             "```\n"
-            "*Short aliases: `!tm` `!td` `!ld` `!lm` `!tk` `!th`*"
+            "*Short aliases: `!tm` `!td` `!ld` `!lm`*"
         )
 
     elif key == "merits":
@@ -6589,13 +6544,11 @@ COMMAND_HELP = {
     "topmerits": ("🧠 !topmerits [server] [count] [window]",
                   "Highest merit gains.\n`!topmerits 357 50 7d`"),
     "topdeads": ("💀 !topdeads [server] [count] [window]",
-                 "Most units lost.\n`!topdeads 357 25`"),
+                 "Most T4/T5 units lost (only tracks T4/T5).\n`!topdeads 357 25`"),
     "lowdeads": ("🔻 !lowdeads [server] [count] [window]",
-                 "Fewest units lost — who isn't fighting."),
+                 "Fewest T4/T5 units lost — who isn't fighting."),
     "lowmerits": ("🔻 !lowmerits [server] [count] [window]",
                   "Lowest merit gains."),
-    "topkills": ("⚔️ !topkills [server] [count] [window]", "Most kills."),
-    "topheal": ("❤️ !topheal [server] [count] [window]", "Most units healed."),
     "topmana": ("💧 !topmana [server] [count] [window]", "Most mana gathered."),
     "topefficiency": ("📊 !topefficiency [server] [count] [window]",
                       "Merits per 1M power — who punches above their weight."),
