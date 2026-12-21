@@ -5871,7 +5871,7 @@ async def rss_clear(ctx):
 # ─────────────────────────────────────────────────────────────
 #  TRANSLATOR
 #   • Right-click a message → Apps → "Translate"  (private, into YOUR Discord language)
-#   • React with a flag 🇬🇧 🇨🇳 🇩🇪 …              (bot replies with that language)
+#   • React with a flag 🇬🇧 🇨🇳 🇩🇪 …              (bot DMs you the translation in that language)
 #   • Auto-translate: non-English messages in chosen channels get an English reply
 #  Uses Google Translate's free web endpoint – no API key needed.
 # ─────────────────────────────────────────────────────────────
@@ -5879,7 +5879,7 @@ async def rss_clear(ctx):
 # ── Config ───────────────────────────────────────────────────
 AUTO_TRANSLATE_CHANNEL_IDS = []      # ⬅️ channel IDs for auto-translate, e.g. [123, 456]  ([] = off)
 AUTO_TRANSLATE_TO = "en"             # auto-translate non-English messages into this language
-FLAG_REPLY_DELETE_AFTER = 2 * 60     # flag-reaction translations delete themselves after 2 min (None = keep)
+FLAG_NOTICE_DELETE_AFTER = 15        # the "check your DMs" ping after a flag reaction deletes itself after 15 s
 TRANSLATE_MIN_CHARS = 2              # ignore super short messages ("k", "?")
 # Optional but recommended: a free DeepL key (500k characters/month) – set it as the
 # DEEPL_API_KEY environment variable on your host, like TOKEN. Without it the bot uses
@@ -6130,8 +6130,8 @@ async def _translate_sync_commands():
                   f"(re-invite the bot with the 'applications.commands' scope)")
 
 
-# ── 2) Flag reactions → translated reply ─────────────────────
-_flag_done = {}   # (message_id, lang) → time, so 5 people reacting 🇬🇧 only gives one reply
+# ── 2) Flag reactions → translation by DM ────────────────────
+_flag_done = {}   # (message_id, lang, user_id) → time, so toggling a flag doesn't send the DM again and again
 
 
 @bot.listen("on_raw_reaction_add")
@@ -6139,13 +6139,12 @@ async def _translate_flag_reaction(payload):
     target = FLAG_LANGS.get(str(payload.emoji))
     if not target or (payload.member and payload.member.bot):
         return
-    key = (payload.message_id, target)
+    key = (payload.message_id, target, payload.user_id)
     now = time.time()
-    window = FLAG_REPLY_DELETE_AFTER or 600
-    if now - _flag_done.get(key, 0) < window:
-        return  # already translated into this language and the reply is still there
+    if now - _flag_done.get(key, 0) < FLAG_NOTICE_DELETE_AFTER:
+        return
     if len(_flag_done) > 500:  # keep memory small
-        for k in [k for k, t in _flag_done.items() if now - t > window]:
+        for k in [k for k, t in _flag_done.items() if now - t > FLAG_NOTICE_DELETE_AFTER]:
             _flag_done.pop(k, None)
 
     # Works in normal channels AND threads / forum posts (even ones the bot hasn't cached)
@@ -6170,13 +6169,19 @@ async def _translate_flag_reaction(payload):
         return
     if _same_language(source, target):
         return
+    _flag_done[key] = now
+    sent = await rss_dm(payload.user_id,
+                        f"{_format_translation(translated, source, target)[:1850]}\n-# ↩️ {message.jump_url}")
+    notice = ("Check your DMs, I sent you the translation." if sent else
+              "I can't send you a DM. Allow direct messages from this server, then react again.")
+    notice = (await translate_text(notice, target))[0] or notice
+    # Discord only allows "only you can see this" replies to buttons and commands, not to
+    # reactions, so this is a normal ping that deletes itself.
     try:
-        await message.reply(_format_translation(translated, source, target), mention_author=False,
-                            allowed_mentions=discord.AllowedMentions.none(),
-                            delete_after=FLAG_REPLY_DELETE_AFTER)
-        _flag_done[key] = now
+        await message.channel.send(f"<@{payload.user_id}> 📬 {notice}", delete_after=FLAG_NOTICE_DELETE_AFTER,
+                                   allowed_mentions=discord.AllowedMentions(users=[discord.Object(payload.user_id)]))
     except discord.HTTPException as e:
-        print(f"[translate] flag {payload.emoji}: couldn't reply in channel {payload.channel_id}: {e}")
+        print(f"[translate] flag {payload.emoji}: couldn't post in channel {payload.channel_id}: {e}")
 
 
 # ── 3) Auto-translate chosen channels ────────────────────────
