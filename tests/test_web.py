@@ -11,6 +11,7 @@ import unittest
 from datetime import date
 from unittest import mock
 
+import db
 from web import app, auth, config, data
 
 
@@ -41,10 +42,43 @@ class Events(unittest.TestCase):
         fight = zones[0]
         self.assertEqual([z["name"] for z in zones], ["Statue fight", "Zone 2"])  # sorted by date
         self.assertEqual(fight["window"], "2026-12-16..2026-12-17")          # scans: that day to the next
-        self.assertEqual(fight["merits_window"], "2026-12-15..2026-12-16")   # exports: the day before to that day
+        self.assertEqual(fight["merits_window"], "2026-12-16..2026-12-16")   # exports: that day alone
         self.assertEqual(zones[1]["window"], "2026-12-18..2026-12-24")
-        # Exports are stored by their last day: the zone's merits count from the day before
-        self.assertEqual(zones[1]["merits_window"], "2026-12-17..2026-12-24")
+        self.assertEqual(zones[1]["merits_window"], "2026-12-18..2026-12-24")
+
+
+class WindowDates(unittest.TestCase):
+    """Which stored files a window uses (db.resolve_window_dates, bot and website)."""
+
+    def resolve(self, dataset, window, stored=range(11, 21), season_first=date(2026, 12, 11)):
+        dates = [date(2026, 12, d) for d in stored]
+
+        async def before(_, target):
+            return max((d for d in dates if d <= target), default=None)
+        with mock.patch.object(db, "get_latest_dates", mock.AsyncMock(return_value=[dates[-1]])), \
+             mock.patch.object(db, "get_oldest_date", mock.AsyncMock(return_value=dates[0])), \
+             mock.patch.object(db, "get_period_start", mock.AsyncMock(return_value=season_first)), \
+             mock.patch.object(db, "nearest_date_on_or_before", before):
+            base, end, label = asyncio.run(db.resolve_window_dates(dataset, window))
+        return base and base.day, end and end.day, label
+
+    def test_exports_count_the_first_day(self):
+        self.assertEqual(self.resolve("sos3b_s375", "2026-12-18..2026-12-24")[:2], (17, 20))
+        self.assertEqual(self.resolve("sos3b_s375", "2026-12-18")[:2], (17, 20))
+        self.assertEqual(self.resolve("sos3b_s375", "2026-12-16..2026-12-16")[:2], (15, 16))
+        self.assertEqual(self.resolve("sos3b_s375", "1d"), (19, 20, "Last 1 day · 2026-12-20"))
+
+    def test_scans_start_on_their_own_day(self):
+        self.assertEqual(self.resolve("sos3b", "2026-12-18..2026-12-24")[:2], (18, 20))
+
+    def test_window_from_the_season_start_is_the_whole_export(self):
+        self.assertEqual(self.resolve("sos3b_s375", "2026-12-11")[:2], (None, 20))
+        self.assertEqual(self.resolve("sos3b_s375", "30d")[:2], (None, 20))
+        # The first stored export is late: the days before it are unknown
+        self.assertEqual(self.resolve("sos3b_s375", "2026-12-12", stored=(13, 14))[:2], (13, 14))
+
+    def test_zone_without_an_export_yet(self):
+        self.assertEqual(self.resolve("sos3b_s375", "2026-12-21..2027-01-01")[:2], (None, None))
 
 
 class Pages(unittest.TestCase):

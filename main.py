@@ -42,10 +42,11 @@ lb.SERVER_COLORS.update(SERVER_COLORS)
 SEASON_START = SEASON_CONFIG[DEFAULT_SEASON]["start"]
 
 
-def season_cfg(season):
-    """Config for a season, with safe fallbacks if it hasn't been set up."""
+def season_cfg(season, day=None):
+    """Config for a season, with the pairings of `day` (today by default) and safe
+    fallbacks if it hasn't been set up."""
     cfg = SEASON_CONFIG.get(season, {})
-    zone = current_zone(season)
+    zone = current_zone(season, day)
     # Pairings change per zone: the current zone's fights when the season has zones
     # (season_config "zones"), else the season's fixed "matchups" list.
     pairings = zone_pairings(season, zone) if zone else cfg.get("matchups", [])
@@ -1128,73 +1129,7 @@ async def backfill_cmd(ctx, season: str, confirm: str = None):
 
 parse_window = lb.parse_window
 
-async def resolve_window_dates(dataset, window=None):
-    """
-    Work out which two stored dates a window refers to.
- 
-    Returns (base_date, end_date, label) or (None, None, reason).
-    base_date is None for a plain season-to-date query on the merits data,
-    where the newest file already IS the season total.
-    """
-    dates = await db.get_latest_dates(dataset, n=1)
-    if not dates:
-        return None, None, f"No data stored for `{dataset}`."
-    newest = dates[0]
- 
-    parsed = lb.parse_window(window) if window else None
- 
-    if parsed is None or parsed[0] == "season":
-        oldest = await db.get_oldest_date(dataset)
-        return oldest, newest, "Season to date"
- 
-    kind, arg = parsed
- 
-    if kind == "days":
-        target = newest - timedelta(days=min(arg, 3650))
-        end_date = newest
-        label = f"Last {arg} day{'s' if arg != 1 else ''}"
- 
-    elif kind == "since":
-        target = arg
-        end_date = newest
-        label = f"Since {arg}"
- 
-    elif kind == "on":
-        # What was generated ON that day: that day minus the day before.
-        end_date = await db.nearest_date_on_or_before(dataset, arg)
-        if end_date is None:
-            return None, None, f"No data stored on or before {arg}."
-        target = end_date - timedelta(days=1)
-        label = f"On {end_date}"
- 
-    elif kind == "range":
-        start, end = arg
-        end_date = await db.nearest_date_on_or_before(dataset, end)
-        if end_date is None:
-            return None, None, f"No data stored on or before {end}."
-        target = start
-        label = f"{start} → {end}"
- 
-    else:
-        return None, None, "Unrecognised window."
- 
-    base_date = await db.nearest_date_on_or_before(dataset, target)
- 
-    if base_date is None:
-        base_date = await db.get_oldest_date(dataset)
-        label += " (limited by available history)"
- 
-    if base_date is None or base_date == end_date:
-        return None, None, (
-            f"Not enough history for that window — only `{end_date}` is stored "
-            f"at or before it."
-        )
- 
-    # Show the actual dates used when they differ from what was asked for
-    if kind in ("days", "since", "range"):
-        label += f" · {base_date} → {end_date}"
- 
-    return base_date, end_date, label
+resolve_window_dates = db.resolve_window_dates
 
 async def get_window_data(season, window=None, include_excluded=False):
     """
@@ -1635,8 +1570,13 @@ async def _auto_ingest_scans(message):
 # 2. WINDOW RESOLUTION for merits datasets
 # -----------------------------------------------------------------------------
 
-async def get_merits_window(server, window=None, include_excluded=False, season=None):
-    """Returns (table, label) for a server's merits data over a window."""
+async def get_merits_window(server, window=None, include_excluded=False, season=None, strict=False):
+    """
+    Returns (table, label) for a server's merits data over a window.
+
+    A window without data falls back to season to date; strict returns
+    (None, reason) instead, so a zone never shows numbers from before it began.
+    """
     dataset = merits_dataset(server, season)
     parsed = lb.parse_window(window) if window else None
 
@@ -1651,7 +1591,9 @@ async def get_merits_window(server, window=None, include_excluded=False, season=
         label = f"Season to date · through {newest}"
     else:
         base_date, end_date, label = await resolve_window_dates(dataset, window)
-        if base_date is None:
+        if end_date is None and strict:
+            return None, label
+        if end_date is None:
             # Fall back rather than erroring, so a window that works on the
             # scans doesn't break a command just because merits lack history
             data = await db.materialize_period(
@@ -3778,7 +3720,7 @@ MERIT_STATS = [
 ]
 
 
-async def aggregate_merits(servers, window=None, min_power=MIN_POWER, season=None):
+async def aggregate_merits(servers, window=None, min_power=MIN_POWER, season=None, strict=False):
     """Sum merits-sheet columns across servers. Returns (totals, label) or (None, reason)."""
     combined = {key: 0 for key, *_ in MERIT_STATS}
     combined.update({
@@ -3786,20 +3728,24 @@ async def aggregate_merits(servers, window=None, min_power=MIN_POWER, season=Non
         "t4_healed": 0, "t5_healed": 0, "heal_mana": 0,
         "build": 0, "destroy": 0,
         "t5_dead": 0, "t4_dead": 0, "players": 0,
+        "power_now": 0, "highest_power": 0, "lord_ids": set(),
     })
     label = None
     found = False
 
     for server in servers:
-        data, lbl = await get_merits_window(server, window, season=season)
+        data, lbl = await get_merits_window(server, window, season=season, strict=strict)
         if data is None:
+            label = label or lbl
             continue
+        if not found:
+            label = lbl
         found = True
-        label = label or lbl
 
         headers, rows = lb.as_dicts(data)
         col = lambda *n: lb.find_col(headers, *n)
         c_power = col("Historical Highest Power")
+        c_id, c_now = col(ID_COLUMN_MERITS), col("Current Power")
         mapping = {key: col(name) for key, _, _, name in MERIT_STATS}
         c_total, c_enemy = col("Total Merits"), col("Enemy Merits")
         c_t4h, c_t5h     = col("T4 Healed"), col("T5 Healed")
@@ -3810,6 +3756,9 @@ async def aggregate_merits(servers, window=None, min_power=MIN_POWER, season=Non
             if lb.to_int(r.get(c_power, 0)) < min_power:
                 continue
             combined["players"] += 1
+            combined["lord_ids"].add(str(r.get(c_id, "")).strip())
+            combined["power_now"] += lb.to_int(r.get(c_now, 0))
+            combined["highest_power"] += lb.to_int(r.get(c_power, 0))
             for key, c in mapping.items():
                 if c:
                     combined[key] += lb.to_int(r.get(c, 0))
@@ -3830,7 +3779,7 @@ async def aggregate_merits(servers, window=None, min_power=MIN_POWER, season=Non
             combined["t4_dead"]   += lb.to_int(r.get(c_t4d, 0))
 
     if not found:
-        return None, "no merits export stored"
+        return None, label or "no merits export stored"
 
     combined["heal_mana"] = healing_mana_cost(combined["t5_healed"], combined["t4_healed"])
     return combined, label
@@ -3918,21 +3867,30 @@ async def build_matchup_embed(team_a, team_b, win, window, season, season_label)
     """
     servers = list(dict.fromkeys(team_a + team_b))
 
-    scan = {s: aggregate_scan(win["latest"], win["prev"], [s]) for s in servers}
+    # Everything comes from each kingdom's daily export; the scan is only the
+    # fallback for a kingdom without one, so win may be None.
+    empty = {k: 0 for k, *_ in SCAN_STATS} | {"power_now": 0, "power_change": 0,
+                                              "highest_power": 0, "players": 0, "losers": 0}
+    scan = {s: aggregate_scan(win["latest"], win["prev"], [s]) if win else dict(empty) for s in servers}
     merits = {}
     merit_label = None
     for s in servers:
-        m, lbl = await aggregate_merits([s], window, season=season)
+        m, lbl = await aggregate_merits([s], window, season=season, strict=True)
         merits[s] = m
         if m is not None and merit_label is None:
             merit_label = lbl
 
-    # Merits and T4/T5 deads come from each kingdom's daily export when it has
-    # one; the scan is only the fallback.
     for s in servers:
         if merits[s]:
-            scan[s]["merits"] = merits[s]["total"]
-            scan[s]["dead"] = merits[s]["t4_dead"] + merits[s]["t5_dead"]
+            changes, _ = await export_power_change(s, window, season)
+            moved = [v[1] for lid, v in (changes or {}).items() if lid in merits[s]["lord_ids"]]
+            scan[s] = {
+                "merits": merits[s]["total"],
+                "dead": merits[s]["t4_dead"] + merits[s]["t5_dead"],
+                "power_now": merits[s]["power_now"], "highest_power": merits[s]["highest_power"],
+                "players": merits[s]["players"],
+                "power_change": sum(moved), "losers": sum(1 for v in moved if v < 0),
+            }
     merits_from_scan = [s for s in servers if not merits[s] and scan[s]["players"]]
 
     a = _sum_totals(scan[s] for s in team_a)
@@ -3942,7 +3900,9 @@ async def build_matchup_embed(team_a, team_b, win, window, season, season_label)
     ma = _sum_totals(ma_parts) if ma_parts else None
     mb = _sum_totals(mb_parts) if mb_parts else None
 
-    missing_scan = [s for s in servers if scan[s]["players"] == 0]
+    if not any(scan[s]["players"] for s in servers):
+        return None
+    missing_data = [s for s in servers if scan[s]["players"] == 0]
     missing_merits = [s for s in servers if merits[s] is None]
     combined_view = len(team_a) > 1 or len(team_b) > 1
 
@@ -3950,7 +3910,7 @@ async def build_matchup_embed(team_a, team_b, win, window, season, season_label)
         title=f"⚔️ {side_name(team_a)}  vs  {side_name(team_b)}",
         description=(
             f"🟦 {side_detail(team_a)}  ·  🟥 {side_detail(team_b)}\n"
-            f"**{win['label']}** · `{season_label}` · *≥50M power only*"
+            f"**{merit_label or win['label']}** · `{season_label}` · *≥50M power only*"
         ),
         color=lb.server_color(team_a[0]),
     )
@@ -3983,7 +3943,7 @@ async def build_matchup_embed(team_a, team_b, win, window, season, season_label)
         def kingdom_line(s, icon):
             t = scan[s]
             if t["players"] == 0:
-                return f"{icon} **{lb.server_label(s)}** — *not in the scan*"
+                return f"{icon} **{lb.server_label(s)}** — *no data for these days*"
             pc = t["power_change"]
             pcs = f"+{lb.fmt(pc)}" if pc > 0 else lb.fmt(pc)
             line = (
@@ -4060,24 +4020,20 @@ async def build_matchup_embed(team_a, team_b, win, window, season, season_label)
         )
 
     # --- Footer --------------------------------------------------------------
-    footer = (f"📅 Scans: {win['prev_title']} → {win['latest_title']}"
-              f"{scan_age_note(win['latest_title'])}")
-    if missing_scan:
-        footer += ("\n⚠️ Not in the scan: "
-                   + ", ".join(lb.server_label(s) for s in missing_scan))
-    if merits_from_scan:
-        footer += ("\n🧠 Merits from the scan for "
-                   + ", ".join(lb.server_label(s) for s in merits_from_scan)
-                   + " (no export)")
+    footer = []
     if ma or mb:
-        footer += f"\n🧾 Merits: {merit_label}"
+        footer.append(f"🧾 From the daily exports: {merit_label}")
         if missing_merits:
-            footer += ("\n⚠️ No merits export for "
-                       + ", ".join(lb.server_label(s) for s in missing_merits)
-                       + " — merit sections cover the others only.")
-        footer += ("\n⚠️ Scan and merits data are captured at different times — "
-                   "the two may differ slightly.")
-    embed.set_footer(text=footer)
+            footer.append("⚠️ No export for these days from "
+                          + ", ".join(lb.server_label(s) for s in missing_merits)
+                          + ": merit sections cover the others only.")
+    if merits_from_scan:
+        footer.append("📅 From the scans " + f"{win['prev_title']} → {win['latest_title']}: "
+                      + ", ".join(lb.server_label(s) for s in merits_from_scan))
+    no_data = [s for s in missing_data if s not in missing_merits]
+    if no_data:
+        footer.append("⚠️ No players at 50M+: " + ", ".join(lb.server_label(s) for s in no_data))
+    embed.set_footer(text="\n".join(footer))
     embed.timestamp = datetime.now(UTC)
     return embed
 
@@ -4173,12 +4129,16 @@ async def matchups(ctx, *args):
                     await ctx.send(f"❌ No zone `{zone_tokens[-1]}` in `{season}`."
                                    + (f" Zones: {names}" if names else ""))
                     return
+            zone_days = False   # True when the window is the zone's own days
             if zone is not None:
                 cfg["matchups"] = zone_pairings(season, zone)
                 cfg["label"] = f"{cfg['label']} · {zone['name']}"
+                if zone.get("start") and zone["start"] > date.today():
+                    cfg["label"] += f" (starts {zone['start']:%d %b})"
                 # No window given: count only the zone's own days, once it has started
                 if (window is None and zone.get("start") and zone["start"] <= date.today()):
                     window = f"{zone['start']}..{zone['end']}" if zone.get("end") else zone["start"].isoformat()
+                    zone_days = True
 
             if len(teams) == 2:
                 team_a, team_b = teams
@@ -4207,20 +4167,21 @@ async def matchups(ctx, *args):
                 )
                 return
 
+            # Only for kingdoms without an export; None when there aren't two scans
             win = await get_window_data(season, window)
-            if win is None and zone is not None and window and not any(
-                    lb.parse_window(str(t).lower()) for t in args):
-                # The zone has fewer than two scans so far: season to date instead
-                window = None
-                win = await get_window_data(season, None)
-            if win is None:
-                await ctx.send(f"❌ Not enough scan history. Try `!scans {season}`.")
-                return
 
             for i, (team_a, team_b) in enumerate(pairings):
                 embed = await build_matchup_embed(
                     team_a, team_b, win, window, season, cfg["label"]
                 )
+                if embed is None:
+                    day = zone and zone.get("start")
+                    await ctx.send(
+                        f"⏳ No numbers for **{side_name(team_a)} vs {side_name(team_b)}** in that time yet."
+                        + (f" {zone['name']} started {day:%d %b}, and a day's export arrives the night after it."
+                           if zone_days else "")
+                    )
+                    continue
                 await ctx.send(embed=embed)
                 if i < len(pairings) - 1:
                     await ctx.send("​\n" + "━" * 30 + "\n​")
@@ -4513,8 +4474,10 @@ async def export_power_change(server, window, season):
     """
     dataset = merits_dataset(server, season)
     base_date, end_date, label = await resolve_window_dates(dataset, window)
-    if base_date is None:
+    if end_date is None:
         return None, label
+    # From the season's first day on: the first export is the closest to "before"
+    base_date = base_date or await db.get_oldest_date(dataset)
     latest = strip_excluded(await db.get_scan(dataset, end_date), ID_COLUMN_MERITS)
     base = strip_excluded(await db.get_scan(dataset, base_date), ID_COLUMN_MERITS)
     if not latest or not base:
@@ -4543,6 +4506,7 @@ async def build_daily_report(season=None):
     if not dates:
         return None, "No merits export yet this season."
     day = dates[0]
+    cfg = season_cfg(season, day)   # the pairings of the day reported, not of today
 
     embed = discord.Embed(
         title=f"📰 Daily report — {day:%A %d %B}",

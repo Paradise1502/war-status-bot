@@ -4,9 +4,8 @@ web/data.py: reads the bot's data for the website.
 Uses the bot's own code wherever it can: db.py to read scans and merits
 exports, lb.py for gains and ranking (materialize_gains, rank_table), and
 season_config.py for seasons, servers and mana rates. The window rules
-(season to date, last N days, date ranges) follow main.py's
-resolve_window_dates / get_merits_window exactly, so the website shows the
-same numbers as the bot's commands.
+(season to date, last N days, date ranges) are the bot's own too
+(db.resolve_window_dates), so the website shows the same numbers.
 """
 
 import asyncio
@@ -133,19 +132,15 @@ def season_zones(season):
         merits_window = None
         if z.get("day"):
             # A one-day fight. Scans are taken just after midnight UTC, so the fight
-            # day is the scan of that day to the scan of the next. Exports run up to
-            # "yesterday", so for merits it's the export before to the day's export.
+            # day is the scan of that day to the scan of the next. For merits it's that
+            # day alone (db.resolve_window_dates counts from the export before it).
             start = end = day = z["day"]
             window, label = f"{day}..{day + timedelta(days=1)}", f"{day:%d %b}"
-            merits_window = f"{day - timedelta(days=1)}..{day}"
+            merits_window = f"{day}..{day}"
         elif start and end:
             window, label = f"{start}..{end}", f"{start:%d %b} to {end:%d %b}"
-            # An export is stored by its last day, so the export of the zone's first day
-            # already holds that day's merits: count from the export the day before.
-            merits_window = f"{start - timedelta(days=1)}..{end}"
         elif start:
             window, label = start.isoformat(), f"From {start:%d %b}"
-            merits_window = (start - timedelta(days=1)).isoformat()
         else:
             window, label = "season", "Dates not set yet, so this shows the whole season"
         out.append({"name": z["name"], "start": start, "end": end, "fights": fights,
@@ -221,9 +216,6 @@ WINDOW_CHOICES = [
 ]
 
 
-MAX_WINDOW_DAYS = 3650
-
-
 def canonical_window(token):
     """
     One spelling per window, or None if the token is not a window. Cache keys use
@@ -242,7 +234,7 @@ def canonical_window(token):
     if kind == "season":
         return "season"
     if kind == "days":
-        return f"{min(arg, MAX_WINDOW_DAYS)}d"
+        return f"{min(arg, db.MAX_WINDOW_DAYS)}d"
     if kind == "since":
         return arg.isoformat()
     if kind == "on":
@@ -271,49 +263,8 @@ def window_from_form(window, date_from, date_to):
 
 
 async def resolve_window_dates(dataset, window=None):
-    """Port of main.resolve_window_dates: (base_date, end_date, label) or (None, None, reason)."""
-    dates = await db.get_latest_dates(dataset, n=1)
-    if not dates:
-        return None, None, "No data stored yet."
-    newest = dates[0]
-    parsed = lb.parse_window(window) if window else None
-
-    if parsed is None or parsed[0] == "season":
-        oldest = await db.get_oldest_date(dataset)
-        return oldest, newest, "Season to date"
-
-    kind, arg = parsed
-    if kind == "days":
-        target, end_date = newest - timedelta(days=min(arg, MAX_WINDOW_DAYS)), newest
-        label = f"Last {arg} day{'s' if arg != 1 else ''}"
-    elif kind == "since":
-        target, end_date = arg, newest
-        label = f"Since {arg}"
-    elif kind == "on":
-        end_date = await db.nearest_date_on_or_before(dataset, arg)
-        if end_date is None:
-            return None, None, f"No data stored on or before {arg}."
-        target = end_date - timedelta(days=1)
-        label = f"On {end_date}"
-    elif kind == "range":
-        start, end = arg
-        end_date = await db.nearest_date_on_or_before(dataset, end)
-        if end_date is None:
-            return None, None, f"No data stored on or before {end}."
-        target = start
-        label = f"{start} to {end}"
-    else:
-        return None, None, "Unrecognised window."
-
-    base_date = await db.nearest_date_on_or_before(dataset, target)
-    if base_date is None:
-        base_date = await db.get_oldest_date(dataset)
-        label += " (limited by available history)"
-    if base_date is None or base_date == end_date:
-        return None, None, f"Not enough history for that window: only {end_date} is stored."
-    if kind in ("days", "since", "range"):
-        label += f" · {base_date} to {end_date}"
-    return base_date, end_date, label
+    """(base_date, end_date, label) or (None, None, reason), by the bot's rules."""
+    return await db.resolve_window_dates(dataset, window, arrow="to")
 
 
 async def exclusions():
@@ -385,9 +336,9 @@ async def merits_window(server, season, window, strict=False):
             label = f"Season to date · through {newest}"
         else:
             base, end, label = await resolve_window_dates(dataset, window)
-            if base is None and strict:
+            if end is None and strict:
                 return None, label
-            if base is None:
+            if end is None:
                 data = await db.materialize_period(dataset, ID_COLUMN_MERITS, end_date=newest)
                 label = f"Season to date · {label}"
             else:
