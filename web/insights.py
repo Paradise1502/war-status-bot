@@ -406,8 +406,9 @@ async def server_stats(season, window, merits_window=None):
             mh, rows = lb.as_dicts(mdata)
             col = lambda *n: lb.find_col(mh, *n)
             c_hp = col("Historical Highest Power")
-            # Deads, healing, power and players come from the export: every server has
-            # one, and scans can be days late. Healed = healed with resources (no free
+            # Healing, power and players come from the export: every server has one,
+            # and scans can be days late. Deads too, but only while no scan covers it
+            # (the export has T4/T5 deaths only, the scan every tier). Healed = healed with resources (no free
             # heals), as Felix chose. Only mana gathered is scan-only.
             x = {"deads": 0, "healed": 0, "power": 0, "players": 0}
             for r in rows:
@@ -422,6 +423,8 @@ async def server_stats(season, window, merits_window=None):
                 x["healed"] += get("T4 Healed") + get("T5 Healed")
                 x["power"] += hp
                 x["players"] += 1
+            if "error" not in win:
+                x.pop("deads")  # Felix: same deads as the scans when one covers the window
             s.update(x)
         return per_server, win, merits_label
     return await data.cached(("server_stats", season, window, merits_window), load)

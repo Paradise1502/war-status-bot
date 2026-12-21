@@ -23,7 +23,7 @@
     <div class="eyebrow">{% for s in seasons if s.key == season %}{{ s.label }}{% endfor %}{% if zone %} · {{ zone.label if zone.start else 'whole season' }}{% endif %}</div>
     <h1>{{ zone.name if zone else 'Zones' }}</h1>
     <p>{% if zone and zone.event %}A one-day fight on {{ zone.start.strftime('%d %b') }} (UTC), each side against its own opponents. The numbers are everything gained that day and appear the morning after.{% elif zone and zone.everyone %}Every alliance in the season fights here.{% elif zone %}Every alliance fights in this zone, each against its own opponents.{% endif %}
-      Players with 50M+ highest power. Mana gathered comes from the daily scans, everything else from each server's export. Units healed counts healing paid with resources, not free healing.</p>
+      Players with 50M+ highest power. Mana gathered comes from the daily scans, deads too when a scan covers the zone, everything else from each server's export. Units healed counts healing paid with resources, not free healing.</p>
   </div>
   <div class="hero-side">
     {% if zones|length > 1 %}
