@@ -23,7 +23,7 @@
     <div class="vs-badge">VS</div>
     <div class="side-name moon">Moon<small>{{ moon.count }} of {{ moon.roster }} on the roster</small></div>
   </div>
-  {% for key, label in [('power','Highest power'),('merits','Merits'),('enemy','Enemy merits'),('kills','Kills'),('deads','Deads'),('healed','Units healed'),('mana','Mana gathered'),('heal_mana','Mana used on healing')] %}
+  {% for key, label in [('power','Highest power'),('merits','Merits'),('enemy','Enemy merits'),('deads','T4/T5 deads'),('healed','Units healed (resources)'),('mana','Mana gathered'),('heal_mana','Mana used on healing')] %}
     {% set a = sun[key] %}{% set b = moon[key] %}{% set m = [a, b, 1]|max %}
     <div class="duel moon">
       <span class="a {% if a > b %}lead{% endif %}" title="{{ a|full }}">{{ a|fmt }}</span>

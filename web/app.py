@@ -471,9 +471,9 @@ async def player_page(request: Request, lord_id: str):
             charts.line_chart, [(r["date"], r["power"]) for r in hist], label="Highest power", width=750), True))
         chart_list.append(("Mana gathered per day", "bars", charts.bar_chart(
             insights._daily(hist, "mana"), label="Mana gathered per day"), False))
-        for key, label in (("kills", "Kills"), ("deads", "Deads"), ("healed", "Units healed")):
+        for key, label, h in (("deads", "T4/T5 deads", mh), ("healed", "Units healed (resources)", mh)):
             chart_list.append((f"{label} per day", "bars", charts.bar_chart(
-                insights._daily(hist, key), label=f"{label} per day"), False))
+                insights._daily(h, key), label=f"{label} per day"), False))
         merit_days = insights._daily(mh, "merits")
         if mh and not merit_days:
             merit_days = [(mh[0]["date"], mh[0]["merits"])]
@@ -526,11 +526,11 @@ async def teams_page(request: Request):
     info = await insights.teams(ctx["season"], ctx["window"])
     if request.query_params.get("format") == "csv":
         rows = [[t, p["lord_id"], p["name"], p["alliance"], p["power"], p["merits"], p["enemy"],
-                 p["kills"], p["deads"], p["healed"], p["mana"], p["heal_mana"]]
+                 p["deads"], p["healed"], p["mana"], p["heal_mana"]]
                 for t in info["teams"] for p in info["teams"][t]["players"]]  # empty when no scans
         return csv_response(f"nvr_sun_moon_{ctx['season']}.csv",
                             ["team", "lord_id", "name", "alliance", "highest_power", "merits", "enemy_merits",
-                             "kills", "deads", "units_healed", "mana_gathered", "mana_used"], rows)
+                             "t4_t5_deads", "units_healed_resources", "mana_gathered", "mana_used"], rows)
     return page(request, "teams.html", user, "teams", info=info, **ctx)
 
 
@@ -553,10 +553,10 @@ async def zones_page(request: Request):
         detail = await insights.zone_detail(ctx["season"], zone)
         for (a, b), t in zip(zone["fights"], detail["trends"]):
             label = " vs ".join(" · ".join(lb.SERVER_NAMES.get(s, s) for s in side) for side in (a, b))
-            trend_charts.append((label, charts.with_phone(charts.duel_chart, t["merits"], width=560, label=f"Merits by day, {label}"),
-                                 charts.with_phone(charts.duel_chart, t["kills"], width=560, label=f"Kills by day, {label}")))
+            trend_charts.append((label, charts.with_phone(charts.duel_chart, t["merits"], width=560, label=f"Merits by day, {label}")))
     return page(request, "zones.html", user, "zones", zones=zones, zone=zone, detail=detail,
-                zone_index=zone_index, trend_charts=trend_charts, **ctx)
+                zone_index=zone_index, trend_charts=trend_charts,
+                result_stats=len(insights.RESULT_STATS), **ctx)
 
 
 @app.get("/matchups")

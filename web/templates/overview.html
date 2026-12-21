@@ -32,16 +32,14 @@
     <div class="sub">{% if me %}<b>{{ me.heal_mana|dollars }}</b> worth · {{ me.label }}{% else %}Needs a merits export{% endif %}</div>
   </div>
 </div>
-<div class="grid cols-4 mb" data-enter="3">
+<div class="grid cols-3 mb" data-enter="3">
   <div class="panel stat"><div class="label">{{ icon('merits') }}Merits</div>
     <div class="value" {% if me %}data-count title="{{ me.total|full }}"{% endif %}>{{ me.total|fmt if me else '–' }}</div>
     <div class="sub">{% if me %}{{ me.enemy|fmt }} from enemies{% endif %}</div></div>
-  <div class="panel stat"><div class="label">{{ icon('kills') }}Kills</div>
-    <div class="value" {% if sc %}data-count title="{{ sc.sums.units_killed|full }}"{% endif %}>{{ sc.sums.units_killed|fmt if sc else '–' }}</div><div class="sub"></div></div>
-  <div class="panel stat"><div class="label">{{ icon('deads') }}Deads</div>
-    <div class="value" {% if sc %}data-count title="{{ sc.sums.units_dead|full }}"{% endif %}>{{ sc.sums.units_dead|fmt if sc else '–' }}</div><div class="sub"></div></div>
-  <div class="panel stat"><div class="label">{{ icon('healed') }}Units healed</div>
-    <div class="value" {% if sc %}data-count title="{{ sc.sums.units_healed|full }}"{% endif %}>{{ sc.sums.units_healed|fmt if sc else '–' }}</div><div class="sub"></div></div>
+  <div class="panel stat"><div class="label">{{ icon('deads') }}T4/T5 deads</div>
+    <div class="value" {% if me %}data-count title="{{ me.deads|full }}"{% endif %}>{{ me.deads|fmt if me else '–' }}</div><div class="sub">Only tracks T4 and T5</div></div>
+  <div class="panel stat"><div class="label">{{ icon('healed') }}Units healed (resources)</div>
+    <div class="value" {% if me %}data-count title="{{ me.healed|full }}"{% endif %}>{{ me.healed|fmt if me else '–' }}</div><div class="sub">T4 + T5, free healing not included</div></div>
 </div>
 
 {% if zones %}
@@ -83,7 +81,7 @@
 <div class="panel movers mb" data-enter="3">
   <div class="grid cols-4">
     <div><h3>Merits</h3>{{ mover_list(moves.merits.top if moves.merits else [], moves.merits_error) }}</div>
-    <div><h3>Kills</h3>{{ mover_list(moves.scan.boards.kills if moves.scan else [], moves.scan_error) }}</div>
+    <div><h3>T4/T5 deads</h3>{{ mover_list(moves.merits.deads if moves.merits else [], moves.merits_error) }}</div>
     <div><h3>Mana gathered</h3>{{ mover_list(moves.scan.boards.mana if moves.scan else [], moves.scan_error) }}</div>
     <div><h3>Left or joined {{ info.season.home|server }}</h3>
       {% if moves.scan %}
