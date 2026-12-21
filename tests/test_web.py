@@ -80,19 +80,19 @@ class ZoneMerits(unittest.TestCase):
 
 class ZoneWithoutNewScan(unittest.TestCase):
     def test_scan_stats_show_dashes_not_zeros(self):
-        # Zone started but only its baseline scan is in: kills and mana (scan-only) are "—"
+        # Zone started but only its baseline scan is in: kills, healed and mana (scan-only) are "—"
         side = {"servers": [{"id": "375"}], "tags": ["NVR"], "players": 0, "merits": 736,
                 "enemy": 735, "kills": 0, "deads": 0, "healed": 0, "mana": 0, "heal_mana": 32, "power": 0}
         # Importing the page runs its body, so let page-only names be blank here
         env = app.templates.env.overlay(undefined=jinja2.ChainableUndefined)
         render = lambda no_scan: env.from_string(
             '{% from "zones.html" import duel_rows %}{{ duel_rows(s, s, n) }}').render(s=side, n=no_scan)
-        self.assertEqual(render(True).count(">—<"), 4)  # kills + mana, both sides
+        self.assertEqual(render(True).count(">—<"), 6)  # kills, healed, mana, both sides
         self.assertNotIn(">—<", render(False))
 
 
 class ZoneStatsFromExports(unittest.TestCase):
-    def test_deads_healing_power_without_a_scan(self):
+    def test_deads_power_without_a_scan(self):
         from web import insights
         table = [["Historical Highest Power", "Total Merits", "Enemy Merits", "T4 Deaths", "T5 Deaths",
                   "T4 Healed", "T5 Healed"],
@@ -106,7 +106,7 @@ class ZoneStatsFromExports(unittest.TestCase):
                 data._cache.clear()
                 return await insights.server_stats("sos3b", "2026-12-18..2026-12-24")
         s = asyncio.run(run())[0]["375"]
-        self.assertEqual((s["deads"], s["healed"], s["power"], s["players"], s["merits"]), (3, 7, 60_000_000, 1, 10))
+        self.assertEqual((s["deads"], s["healed"], s["power"], s["players"], s["merits"]), (3, 0, 60_000_000, 1, 10))
 
 
 class Ids(unittest.TestCase):

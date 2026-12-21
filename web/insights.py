@@ -406,9 +406,10 @@ async def server_stats(season, window, merits_window=None):
             mh, rows = lb.as_dicts(mdata)
             col = lambda *n: lb.find_col(mh, *n)
             c_hp = col("Historical Highest Power")
-            # Deads, healing, power and players come from the export too: every server
-            # has one, and scans can be days late. Kills and mana are scan-only.
-            x = {"deads": 0, "healed": 0, "power": 0, "players": 0}
+            # Deads, power and players come from the export too: every server has one,
+            # and scans can be days late. Kills, mana and units healed are scan-only
+            # (the export's T4/T5 Healed leave out free healing).
+            x = {"deads": 0, "power": 0, "players": 0}
             for r in rows:
                 hp = lb.to_int(r.get(c_hp, 0))
                 if hp < MIN_POWER:
@@ -418,7 +419,6 @@ async def server_stats(season, window, merits_window=None):
                 s["enemy"] += get("Enemy Merits")
                 s["heal_mana"] += data.healing_mana(get("T5 Healed"), get("T4 Healed"))
                 x["deads"] += get("T4 Deaths") + get("T5 Deaths")
-                x["healed"] += get("T4 Healed") + get("T5 Healed")
                 x["power"] += hp
                 x["players"] += 1
             s.update(x)
@@ -462,8 +462,8 @@ async def zone_detail(season, zone):
         newest = await db.get_latest_dates(season, n=1)
         if newest and newest[0] <= zone["start"]:
             # The zone's baseline scan is in, but nothing newer yet: say what's missing
-            out["error"] = (f"No scan since {newest[0]:%d %b} yet, so kills and mana gathered "
-                            f"show — until a newer scan is uploaded. Everything else comes "
+            out["error"] = (f"No scan since {newest[0]:%d %b} yet, so kills, units healed and mana "
+                            f"gathered show — until a newer scan is uploaded. Everything else comes "
                             f"from the exports and is up to date.")
     out["fights"] = [{"a": _side(per_server, a), "b": _side(per_server, b)} for a, b in zone["fights"]]
     out["table"] = _zone_table(per_server, zone["servers"])
