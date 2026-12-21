@@ -29,11 +29,14 @@ import os
 import re
 import unicodedata
 from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
 from difflib import SequenceMatcher
 from typing import Iterable, Sequence, Union
 
 import discord
-from discord.ext import commands
+from discord.ext import commands, tasks
+
+import db
 
 # --------------------------------------------------------------------------
 # Configuration
@@ -436,26 +439,37 @@ class Delivery:
 class SpyDetector(commands.Cog):
     def __init__(self, bot: commands.Bot):
         self.bot = bot
-        self._pending: set[asyncio.Task] = set()
+        self._delete_due.start()
 
     async def cog_unload(self) -> None:
-        for task in list(self._pending):
-            task.cancel()
+        self._delete_due.cancel()
 
     # -- helpers ----------------------------------------------------------
 
-    def _schedule_delete(self, message: discord.Message, delay: int) -> None:
-        """Best-effort cleanup. Note: this does not survive a bot restart."""
-        async def run() -> None:
-            try:
-                await asyncio.sleep(delay)
-                await message.delete()
-            except (discord.HTTPException, asyncio.CancelledError):
-                pass
+    @staticmethod
+    async def _schedule_delete(message: discord.Message, delay: int) -> None:
+        """Delete the DM later. Kept in the database, so a restart doesn't forget it."""
+        await db.add_broadcast_delete(message.channel.id, message.id,
+                                      datetime.now(timezone.utc) + timedelta(seconds=delay))
 
-        task = asyncio.create_task(run())
-        self._pending.add(task)
-        task.add_done_callback(self._pending.discard)
+    @tasks.loop(seconds=60)
+    async def _delete_due(self) -> None:
+        try:
+            for row in await db.due_broadcast_deletes():
+                channel = self.bot.get_partial_messageable(row["channel_id"])
+                try:
+                    await channel.get_partial_message(row["message_id"]).delete()
+                except (discord.NotFound, discord.Forbidden):
+                    pass            # already gone, or the DM can't be reached any more
+                except discord.HTTPException:
+                    continue        # Discord hiccup: try again next minute
+                await db.remove_broadcast_delete(row["message_id"])
+        except Exception as exc:    # an error here would stop the loop for good
+            print(f"⚠️ broadcast deletes: {exc}")
+
+    @_delete_due.before_loop
+    async def _delete_wait(self) -> None:
+        await self.bot.wait_until_ready()
 
     @staticmethod
     def _prepare(members: Sequence[discord.Member], mode: Mode,
@@ -555,7 +569,10 @@ class SpyDetector(commands.Cog):
             else:
                 sent += 1
                 log.write(f"SENT    {member} ({member.id}) variant={delivery.variant}\n")
-                self._schedule_delete(message, delete_after)
+                try:
+                    await self._schedule_delete(message, delete_after)
+                except Exception as exc:   # one lost timer must not stop the broadcast
+                    log.write(f"        could not save the auto-delete: {exc}\n")
 
             if position % PROGRESS_EVERY == 0:
                 try:

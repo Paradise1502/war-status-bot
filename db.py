@@ -234,10 +234,13 @@ def date_from_filename(filename: str):
 # ---------------------------------------------------------------------------
 
 async def ingest_scan(season, scan_date, headers, rows,
-                      source_file=None, ingested_by=None, id_column=None):
+                      source_file=None, ingested_by=None, id_column=None, force=False):
     """
     Store one day's scan. Idempotent: re-ingesting the same (season, date)
     replaces that day cleanly, so a bad upload is fixable by just doing it again.
+
+    A file with less than half the players of the stored day (or, for a new day,
+    of the day before) is refused as broken, unless force is set.
 
     Returns a dict summarising what happened.
     """
@@ -305,6 +308,17 @@ async def ingest_scan(season, scan_date, headers, rows,
                 "SELECT row_count FROM scan_meta WHERE season = $1 AND scan_date = $2",
                 season, scan_date,
             )
+            usual = await conn.fetchval(
+                "SELECT row_count FROM scan_meta WHERE season = $1 AND scan_date <= $2 "
+                "ORDER BY scan_date DESC LIMIT 1",
+                season, scan_date,
+            )
+            if usual and len(records) < usual / 2 and not force:
+                raise ValueError(
+                    f"Only {len(records):,} players, but {usual:,} are stored for that day or "
+                    f"the one before. The file looks incomplete, so nothing was changed. "
+                    f"If it's right, upload it by hand with `force` at the end."
+                )
             await conn.execute(
                 "DELETE FROM scans WHERE season = $1 AND scan_date = $2",
                 season, scan_date,
@@ -692,7 +706,7 @@ def date_range_from_filename(filename: str):
 # -----------------------------------------------------------------------------
 
 async def ingest_period(season, period_start, period_end, headers, rows,
-                        id_column, source_file=None, ingested_by=None):
+                        id_column, source_file=None, ingested_by=None, force=False):
     """
     Store a cumulative period export. Keyed on period_end (stored as scan_date),
     so one file per day slots in naturally.
@@ -705,6 +719,7 @@ async def ingest_period(season, period_start, period_end, headers, rows,
         source_file=source_file,
         ingested_by=ingested_by,
         id_column=id_column,
+        force=force,
     )
 
     async with pool().acquire() as conn:
@@ -878,6 +893,12 @@ CREATE TABLE IF NOT EXISTS discord_links (
     lord_id   TEXT NOT NULL,
     linked_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+-- Broadcast DMs (spydetect.py) that still have to delete themselves.
+CREATE TABLE IF NOT EXISTS broadcast_deletes (
+    message_id BIGINT PRIMARY KEY,
+    channel_id BIGINT NOT NULL,
+    delete_at  TIMESTAMPTZ NOT NULL
+);
 -- NVR Stats website (web/): logins and the login log. The bot creates them
 -- because the website's database login may only read.
 CREATE TABLE IF NOT EXISTS web_sessions (
@@ -941,6 +962,28 @@ async def set_state(key, value):
             """,
             key, None if value is None else str(value),
         )
+
+
+async def add_broadcast_delete(channel_id, message_id, delete_at):
+    async with pool().acquire() as conn:
+        await conn.execute(
+            "INSERT INTO broadcast_deletes (message_id, channel_id, delete_at) VALUES ($1, $2, $3) "
+            "ON CONFLICT (message_id) DO NOTHING",
+            message_id, channel_id, delete_at,
+        )
+
+
+async def due_broadcast_deletes():
+    async with pool().acquire() as conn:
+        return await conn.fetch(
+            "SELECT message_id, channel_id, delete_at FROM broadcast_deletes "
+            "WHERE delete_at <= now() ORDER BY delete_at"
+        )
+
+
+async def remove_broadcast_delete(message_id):
+    async with pool().acquire() as conn:
+        await conn.execute("DELETE FROM broadcast_deletes WHERE message_id = $1", message_id)
 
 
 async def set_link(user_id, lord_id):

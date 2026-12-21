@@ -112,7 +112,7 @@ async def _get_json(url, headers):
             if r.status >= 400:
                 raise DiscordUnavailable(f"Discord answered {r.status} for {url.split('?')[0]}")
             return await r.json()
-    except aiohttp.ClientError as e:
+    except (aiohttp.ClientError, TimeoutError) as e:
         raise DiscordUnavailable(str(e)) from e
 
 
@@ -164,7 +164,7 @@ async def user_from_code(code):
             if r.status >= 400:
                 raise DiscordUnavailable(f"Discord refused the login code ({r.status}).")
             token = (await r.json())["access_token"]
-    except aiohttp.ClientError as e:
+    except (aiohttp.ClientError, TimeoutError) as e:
         raise DiscordUnavailable(str(e)) from e
     me = await _get_json(f"{API}/users/@me", {"Authorization": f"Bearer {token}"})
     if not me:

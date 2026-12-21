@@ -136,7 +136,9 @@ intents.reactions = True
 intents.guild_reactions = True
 intents.message_content = True  
 
-bot = commands.Bot(command_prefix="!", intents=intents)
+# No @everyone or role pings unless a message asks for them itself: replies repeat what people type
+bot = commands.Bot(command_prefix="!", intents=intents,
+                   allowed_mentions=discord.AllowedMentions(everyone=False, roles=False, users=True))
 bot.remove_command('help')  # Add it right here!
 
 # Global flag
@@ -532,8 +534,8 @@ async def shell_reaction_remove(payload):
 async def shell_reset(ctx):
     if ctx.channel.id not in ALLOWED_COMMAND_CHANNEL_ID:
         return
-    if not can_edit(ctx.author):
-        await ctx.send("❌ Only builders can reset the shell status.", delete_after=10)
+    if not can_set_war(ctx.author):
+        await ctx.send("❌ Only officers can reset the shell status.", delete_after=10)
         return
 
     shell_state["alliances"] = []
@@ -767,17 +769,21 @@ def scan_ingest_embed(season, target, date_source, result, filename):
 
 @bot.command(name="ingest")
 @scan_admin()
-async def ingest_scan_cmd(ctx, season: str = DEFAULT_SEASON, scan_date: str = None):
+async def ingest_scan_cmd(ctx, season: str = DEFAULT_SEASON, scan_date: str = None,
+                          force: str = ""):
     """
     Upload a daily scan CSV.
  
         !ingest                     -> default season, date from filename or today
         !ingest sos2                -> explicit season
         !ingest sos2 2026-09-01     -> explicit season and date (backfilling)
+        !ingest sos2 2026-09-01 force   -> store it even if it looks incomplete
  
     Re-running for the same date replaces that day — safe to redo a bad upload.
     """
     async with ctx.typing():
+        if (scan_date or "").lower() == "force":
+            scan_date, force = None, "force"
         season = season.lower()
         if season not in SEASON_SHEETS:
             await ctx.send(f"❌ Unknown season. Options: {', '.join(SEASON_SHEETS.keys())}")
@@ -818,6 +824,7 @@ async def ingest_scan_cmd(ctx, season: str = DEFAULT_SEASON, scan_date: str = No
                 rows=rows,
                 source_file=attachment.filename,
                 ingested_by=str(ctx.author),
+                force=force.lower() == "force",
             )
         except Exception as e:
             await ctx.send(f"❌ **Ingest failed:** {e}")
@@ -1104,6 +1111,7 @@ async def backfill_cmd(ctx, season: str, confirm: str = None):
                 rows=values[1:],
                 source_file=f"backfill:{sheet_name}/{tab.title}",
                 ingested_by=str(ctx.author),
+                force=True,
             )
             imported += 1
             total_rows += result["rows"]
@@ -1344,7 +1352,7 @@ EXPORT_FILENAME_RE = re.compile(r"^(\d+)_(\d{4}-\d{2}-\d{2})_(\d{4}-\d{2}-\d{2})
 AUTO_INGEST_CHANNEL_ID = SCAN_INGEST_CHANNEL_ID
 
 
-async def ingest_merits_file(attachment, server=None, dates_given=(), ingested_by=None):
+async def ingest_merits_file(attachment, server=None, dates_given=(), ingested_by=None, force=False):
     """
     Store one merits export. The server comes from `server`, else the number
     the tool puts at the start of the filename, else our own server.
@@ -1387,6 +1395,7 @@ async def ingest_merits_file(attachment, server=None, dates_given=(), ingested_b
         id_column=ID_COLUMN_MERITS,
         source_file=attachment.filename,
         ingested_by=ingested_by,
+        force=force,
     )
 
     warnings = []
@@ -1395,14 +1404,14 @@ async def ingest_merits_file(attachment, server=None, dates_given=(), ingested_b
     return server, period_start, period_end, result, warnings
 
 
-async def ingest_merits_batch(channel, attachments, ingested_by):
+async def ingest_merits_batch(channel, attachments, ingested_by, force=False):
     """Ingest several exports and post one summary embed."""
     lines, problems = [], []
     refresh_375 = False
     for att in attachments:
         try:
             server, start, end, result, warnings = await ingest_merits_file(
-                att, ingested_by=ingested_by
+                att, ingested_by=ingested_by, force=force
             )
         except Exception as e:
             problems.append(f"❌ `{att.filename}` — {e}")
@@ -1440,6 +1449,7 @@ async def ingest_merits_cmd(ctx, *args):
         !ingestmerits 357                 force a server (one file only)
         !ingestmerits 357 2026-09-03      explicit end date
         !ingestmerits 357 2026-08-28 2026-09-03
+        !ingestmerits force               store it even if it looks incomplete
 
     Always export with the season start as the start date, so the files stay
     cumulative and windows work.
@@ -1452,7 +1462,10 @@ async def ingest_merits_cmd(ctx, *args):
 
         server = None
         dates_given = []
+        force = any(a.lower() == "force" for a in args)
         for a in args:
+            if a.lower() == "force":
+                continue
             srv = lb.parse_server(a)
             # No count argument here, so a bare known number is a server
             if srv is None and a.strip().isdigit() and a.strip() in lb.SERVER_NAMES:
@@ -1473,13 +1486,13 @@ async def ingest_merits_cmd(ctx, *args):
                     "filename. Drop the extra arguments, or upload one file at a time."
                 )
                 return
-            await ingest_merits_batch(ctx.channel, attachments, str(ctx.author))
+            await ingest_merits_batch(ctx.channel, attachments, str(ctx.author), force)
             return
 
         try:
             server, period_start, period_end, result, warnings = await ingest_merits_file(
                 attachments[0], server=server, dates_given=dates_given,
-                ingested_by=str(ctx.author),
+                ingested_by=str(ctx.author), force=force,
             )
         except Exception as e:
             await ctx.send(f"❌ **Ingest failed:** {e}")
@@ -1758,6 +1771,7 @@ async def run_scan_leaderboard(ctx, args, *, title, emoji, value, unit="",
             entries=entries,
             unit=unit,
             show_detail=detail,
+            medals=top,
         )
 
 
@@ -1887,6 +1901,7 @@ async def run_merits_leaderboard(ctx, args, *, title, emoji, value, unit="",
             entries=entries,
             unit=unit,
             show_detail=detail,
+            medals=top,
         )
 
 
@@ -2400,7 +2415,7 @@ async def groupstats(ctx, *args):
         }
 
         # Merits from the daily export (always current); scan only as fallback
-        em, _ = await export_rows(season, window)
+        em, em_label = await export_rows(season, window)
 
         for row in data_latest[1:]:
             if len(row) <= max_needed_idx: continue
@@ -2466,8 +2481,8 @@ async def groupstats(ctx, *args):
         # Create Single Embed
         embed = discord.Embed(
             title="📊 Group Stats - Sun vs Moon",
-            description=(f"**Comparing:** `{prev_title}` ➔ `{latest_title}`\n"
-                         + ("*Merits from the daily export*\n" if em is not None else "")
+            description=((f"**{em_label}**\n*Merits and deads from the daily export*\n" if em is not None
+                          else f"**Comparing:** `{prev_title}` ➔ `{latest_title}`\n")
                          + "▬" * 15),
             color=0x2f3136
         )
@@ -2547,7 +2562,7 @@ async def groupleaderboard(ctx, *args):
             }
 
             # Merits and infantry from the daily export, over the same window
-            em, _ = await export_rows(season, window)
+            em, em_label = await export_rows(season, window)
 
             inf_map = {}
             if em is None and bot_cache.get("375_data"):
@@ -2641,8 +2656,8 @@ async def groupleaderboard(ctx, *args):
             header_embed = discord.Embed(
                 title="🏆 Group Leaderboard — Sun vs Moon",
                 description=(
-                    f"**{prev_title}**  ➜  **{latest_title}**\n"
-                    f"Scoring: 🧠 Merits ×1 · ⚔️ Infantry ×2 · 💀 T4/T5 deads ×5\n\n"
+                    (f"**{em_label}**\n" if em is not None else f"**{prev_title}**  ➜  **{latest_title}**\n")
+                    + f"Scoring: 🧠 Merits ×1 · ⚔️ Infantry ×2 · 💀 T4/T5 deads ×5\n\n"
                     f"{lead_text}"
                 ),
                 color=0x2F3136
@@ -3891,6 +3906,13 @@ async def build_matchup_embed(team_a, team_b, win, window, season, season_label)
                 "players": merits[s]["players"],
                 "power_change": sum(moved), "losers": sum(1 for v in moved if v < 0),
             }
+    # A kingdom whose newest export is older than the others' is compared over fewer days
+    ends = {}
+    for s in servers:
+        if merits[s]:
+            ends[s] = (await resolve_window_dates(merits_dataset(s, season), window))[1]
+    older = [s for s in ends if ends[s] < max(ends.values())]
+
     merits_from_scan = [s for s in servers if not merits[s] and scan[s]["players"]]
 
     a = _sum_totals(scan[s] for s in team_a)
@@ -4027,6 +4049,9 @@ async def build_matchup_embed(team_a, team_b, win, window, season, season_label)
             footer.append("⚠️ No export for these days from "
                           + ", ".join(lb.server_label(s) for s in missing_merits)
                           + ": merit sections cover the others only.")
+    if older:
+        footer.append("⚠️ Older export, so fewer days: "
+                      + ", ".join(f"{lb.server_label(s)} through {ends[s]}" for s in older))
     if merits_from_scan:
         footer.append("📅 From the scans " + f"{win['prev_title']} → {win['latest_title']}: "
                       + ", ".join(lb.server_label(s) for s in merits_from_scan))
@@ -4322,7 +4347,6 @@ async def automation_loop():
         channel = bot.get_channel(SCAN_INGEST_CHANNEL_ID)
         if channel is None:
             return
-        ping = f"<@&{SCAN_ADMIN_ROLE_ID}>"
         start = season_start()
 
         # Scans: remind once the newest scan (or the season start, if there's
@@ -4344,13 +4368,21 @@ async def automation_loop():
 
         # Exports: by now yesterday's export should have arrived
         expected = today - timedelta(days=1)
-        dates = await db.get_latest_dates(merits_dataset(home_server()), n=1)
-        last_export = dates[0] if dates else None
-        if (expected >= start and (last_export is None or last_export < expected)
-                and await db.get_state("reminded_export") != today.isoformat()):
+        missing = []
+        servers = season_servers()
+        for s in servers if expected >= start else []:
+            dates = await db.get_latest_dates(merits_dataset(s), n=1)
+            if not dates or dates[0] < expected:
+                missing.append(s)
+        if missing and await db.get_state("reminded_export") != today.isoformat():
             await channel.send(
-                f"{ping} 📦 **No merits export for {expected}** — the export script "
-                f"hasn't posted. Is the PC on? Check `run_output.txt` in `C:\\codexport`."
+                f"<@&{SCAN_ADMIN_ROLE_ID}> 📦 **No merits export for {expected}** — "
+                + ("the export script hasn't posted. Is the PC on? Check `run_output.txt` in `C:\\codexport`."
+                   if len(missing) == len(servers) else
+                   "missing: " + ", ".join(lb.server_label(s) for s in missing)
+                   + ". Comparisons use their older numbers until it arrives. "
+                     "Check `cod_export.log` in `C:\\codexport`."),
+                allowed_mentions=discord.AllowedMentions(roles=[discord.Object(SCAN_ADMIN_ROLE_ID)]),
             )
             await db.set_state("reminded_export", today.isoformat())
     except Exception as e:
@@ -4545,9 +4577,10 @@ async def build_daily_report(season=None):
         if sa and sb:
             rows.append(vs_row("🏁", "Merits this season", sa["total"], sb["total"]))
         missing = [s for s in team_a + team_b
-                   if not await db.get_latest_dates(merits_dataset(s, season), n=1)]
+                   if day not in await db.get_latest_dates(merits_dataset(s, season), n=1)]
         if missing:
-            rows.append("*No export yet for " + ", ".join(lb.server_label(s) for s in missing) + "*")
+            rows.append(f"⚠️ *No export for {day:%d %b} yet: "
+                        + ", ".join(lb.server_label(s) for s in missing) + "*")
         if rows:
             embed.add_field(
                 name=f"⚔️  {side_name(team_a)}  vs  {side_name(team_b)}",
@@ -4584,7 +4617,7 @@ async def build_daily_report(season=None):
         embed.add_field(
             name=f"📉  Biggest power losses — {side_name(our_team)}",
             value="\n".join(
-                f"{lb.rank_icon(i)} `[{lb.SERVER_NAMES.get(srv, srv)}]` **{name}** — `{lb.fmt(chg)}`"
+                f"`{i:>2}.` `[{lb.SERVER_NAMES.get(srv, srv)}]` **{name}** — `{lb.fmt(chg)}`"
                 for i, (chg, name, srv) in enumerate(losses[:5], 1)
             ),
             inline=False,
@@ -5817,11 +5850,46 @@ async def rss_remove(ctx, member: discord.Member):
     await rss_update_panel()
 
 
+class ConfirmView(discord.ui.View):
+    """One red button only the asker can press; `confirmed` tells how it ended."""
+    def __init__(self, user_id, label):
+        super().__init__(timeout=60)
+        self.user_id, self.confirmed = user_id, False
+        self.confirm.label = label
+
+    async def interaction_check(self, interaction):
+        return interaction.user.id == self.user_id
+
+    @discord.ui.button(style=discord.ButtonStyle.danger)
+    async def confirm(self, interaction, button):
+        self.confirmed = True
+        await interaction.response.defer()
+        self.stop()
+
+    @discord.ui.button(label="Cancel", style=discord.ButtonStyle.secondary)
+    async def cancel(self, interaction, button):
+        await interaction.response.defer()
+        self.stop()
+
+
 @bot.command(name="rssclear")
 async def rss_clear(ctx):
     """Empty the whole queue and cancel all running deliveries (weekly totals are kept)."""
     if not rss_is_seller(ctx.author):
         return
+    waiting, running = len(rss["queue"]), len(deliveries())
+    if not waiting and not running:
+        return await ctx.send("ℹ️ The RSS queue is already empty.", delete_after=10)
+    view = ConfirmView(ctx.author.id, "Clear the queue")
+    question = await ctx.send(f"⚠️ This removes **{waiting}** waiting order(s) and cancels **{running}** "
+                              f"running delivery(ies). It can't be undone.", view=view)
+    await view.wait()
+    try:
+        await question.delete()
+    except discord.HTTPException:
+        pass
+    if not view.confirmed:
+        return await ctx.send("Nothing was cleared.", delete_after=10)
     async with rss_lock:
         dropped = deliveries()
         rss["queue"] = []
@@ -6230,6 +6298,10 @@ HELP_CATEGORIES = {
 }
 
 
+# Example server in the help texts: this season's first opponent
+FOE = lb.SERVER_NAMES.get(SEASON_CONFIG[DEFAULT_SEASON]["matchups"][0][1][0], "all").lower()
+
+
 def _help_embed(key, is_admin=False):
     cat = HELP_CATEGORIES[key]
     embed = discord.Embed(
@@ -6274,9 +6346,9 @@ def _help_embed(key, is_admin=False):
             "`!topmana`\n\n"
             "```\n"
             "!topmerits              top 10, server 375\n"
-            "!topmerits 357 50       top 50 on YSS\n"
+            f"!topmerits {FOE} 50      top 50 on {FOE.upper()}\n"
             "!topmerits all 20       every server with an export\n"
-            "!topdeads 357 25 7d     last 7 days\n"
+            f"!topdeads {FOE} 25 7d    last 7 days\n"
             "```\n"
             "*Short aliases: `!tm` `!td` `!ld` `!lm`*"
         )
@@ -6299,8 +6371,8 @@ def _help_embed(key, is_admin=False):
             "`!toptraders` — total minus enemy merits, with traded %\n\n"
             "```\n"
             "!topinf 50\n"
-            "!toptraders 357 25\n"
-            "!topmage 357 7d\n"
+            f"!toptraders {FOE} 25\n"
+            f"!topmage {FOE} 7d\n"
             "```\n"
             "*A server only works here if its export has been uploaded.*"
         )
@@ -6342,9 +6414,9 @@ def _help_embed(key, is_admin=False):
             "Most commands take the same arguments, **in any order**.\n\n"
             "**🌐 Server** — defaults to 375\n"
             "```\n"
-            "375  509  357  283  701      by number\n"
-            "s5                            single-digit servers\n"
-            "nvr  -i-  yss  rff  hot       by tag\n"
+            + "  ".join(s for s in season_servers() if int(s) > 100) + "\n"
+            + "  ".join(lb.SERVER_NAMES.get(s, s).lower() for s in season_servers()) + "\n"
+            "s60                           small server numbers (100 or less)\n"
             "all                           every server\n"
             "```\n"
             "**🔢 Count** — defaults to 10, max 100\n"
@@ -6365,7 +6437,7 @@ def _help_embed(key, is_admin=False):
             "```\n"
             "!progress 123456 sos4\n"
             "```\n"
-            "⚠️ A bare number is read as a **count**, so use `s5` for OMG.\n"
+            "⚠️ A single number of 100 or less is read as a **count**, so use `s60` or `dice`.\n"
             "⚠️ Windows snap to the nearest stored scan — the footer always "
             "shows the actual dates used.\n"
             "⚠️ `2026-09-02` means *since* that date. For that day alone, "
@@ -6387,7 +6459,8 @@ def _help_embed(key, is_admin=False):
             "!ingest sos3b             the scan CSV\n"
             "!ingestmerits             merits export — server read\n"
             "                          from the filename\n"
-            "!ingestmerits 357         force a server\n"
+            f"!ingestmerits {FOE}        force a server\n"
+            "!ingestmerits force       store a file that looks incomplete\n"
             "```\n"
             "Dates are read from the filename. Re-uploading the same date "
             "replaces it, so a bad upload is safe to redo.\n\n"
@@ -6404,8 +6477,9 @@ def _help_embed(key, is_admin=False):
             "!reportchannel #channel   where the daily report goes\n"
             "!reportchannel off        stop it\n"
             "```\n"
-            "The bot pings this role here after 15:00 UTC if there was no scan "
-            "yesterday or today, or if yesterday's merits export is missing.\n\n"
+            "After 15:00 UTC the bot pings this role here if a server's merits "
+            f"export for yesterday is missing, and Paradise if the newest scan is "
+            f"{SCAN_REMINDER_AFTER_DAYS} or more days old.\n\n"
             "**🚫 Exclusions** — dead accounts, removed from every stat\n"
             "```\n"
             "!exclude 12345678 dead since July\n"
@@ -6428,7 +6502,7 @@ def _help_home(is_admin=False):
             "```\n"
             "!progress 11659353        your stats\n"
             "!topmerits 50             top 50 on 375\n"
-            "!topmerits 357 50         top 50 on YSS\n"
+            f"!topmerits {FOE} 50        top 50 on {FOE.upper()}\n"
             "!matchups 1d              yesterday's war\n"
             "```"
         ),
@@ -6511,9 +6585,9 @@ COMMAND_HELP = {
     "mana": ("💧 !mana <lord_id> [season]",
              "Mana gathered this season, with rank."),
     "topmerits": ("🧠 !topmerits [server] [count] [window]",
-                  "Highest merit gains.\n`!topmerits 357 50 7d`"),
+                  f"Highest merit gains.\n`!topmerits {FOE} 50 7d`"),
     "topdeads": ("💀 !topdeads [server] [count] [window]",
-                 "Most T4/T5 units lost (only tracks T4/T5).\n`!topdeads 357 25`"),
+                 f"Most T4/T5 units lost (only tracks T4/T5).\n`!topdeads {FOE} 25`"),
     "lowdeads": ("🔻 !lowdeads [server] [count] [window]",
                  "Fewest T4/T5 units lost — who isn't fighting."),
     "lowmerits": ("🔻 !lowmerits [server] [count] [window]",
@@ -6530,9 +6604,25 @@ COMMAND_HELP = {
                  "Head-to-head war comparison, combined or per kingdom.\n"
                  "`!matchups` · `!matchups z3` · `!matchups all` · `!matchups nvr dice 1d`"),
     "groupleaderboard": ("🏆 !gl [window]", "Sun vs Moon rankings."),
+    "groupstats": ("📊 !groupstats [window]", "Sun vs Moon team totals.\n`!groupstats` · `!groupstats 7d`"),
+    "duel_challenge": ("⚔️ !duel", "The running 1v1: Tinzy vs BaLaKaS."),
+    "duel_xpp_raz": ("⚔️ !duel2", "The running 1v1: xpp vs raz."),
+    "unlink": ("🔓 !unlink", "Forget the account you saved with `!link`."),
+    "topcav": ("🐎 !topcav [server] [count] [window]", "Cavalry merits. `!lowcav` for the lowest."),
+    "toparcher": ("🏹 !toparcher [server] [count] [window]", "Archer merits. `!lowarcher` for the lowest."),
+    "topmage": ("🪄 !topmage [server] [count] [window]", "Magic merits. `!lowmage` for the lowest."),
+    "toprssheal": ("🧪 !toprssheal [server] [count] [window]", "Mana spent on healing T4 and T5."),
+    "topbuild": ("🔨 !topbuild [server] [count] [window]", "Build time. `!lowbuild` for the lowest."),
+    "topdest": ("💥 !topdest [server] [count] [window]", "Destruction time. `!lowdest` for the lowest."),
     "excluded": ("🚫 !excluded", "Accounts excluded from all stats."),
     "scans": ("🗂️ !scans <dataset>", "Stored dates.\n`!scans sos3b` · `!scans sos3b_s375`"),
+    "farmcheck": ("🌾 !farmcheck <farm_id>", "Look up a farm in the NVR Farms sheet."),
+    "shellreset": ("🐚 !shellreset", "Clear today's shell builds and reactions. Officers only."),
 }
+for _key, _what in (("inf", "Infantry merits"), ("cav", "Cavalry merits"), ("archer", "Archer merits"),
+                    ("mage", "Magic merits"), ("rssheal", "Mana spent on healing T4 and T5"),
+                    ("build", "Build time"), ("dest", "Destruction time")):
+    COMMAND_HELP[f"low{_key}"] = (f"🔻 !low{_key} [server] [count] [window]", f"{_what}, lowest first.")
 
 
 @bot.command(name="commands", aliases=["help", "info", "guide"])
@@ -6559,6 +6649,11 @@ async def show_commands(ctx, query: str = None):
             embed = discord.Embed(title=title, description=body, color=0x5865F2)
             embed.set_footer(text="!help for everything · !help args for argument syntax")
             await ctx.send(embed=embed)
+            return
+        # No entry of its own: the command's description. Broadcast commands stay hidden.
+        cmd = bot.get_command(key)
+        if cmd and cmd.help and cmd.cog_name != "SpyDetector":
+            await ctx.send(embed=discord.Embed(title=f"!{cmd.name}", description=cmd.help[:4000], color=0x5865F2))
             return
         await ctx.send(
             f"❓ No help entry for `{query}`. Try `!help` to browse."
