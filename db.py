@@ -16,11 +16,13 @@ import json
 import os
 import re
 from collections import OrderedDict
-from datetime import date
+from datetime import date, timedelta
 
 import openpyxl
 
 import asyncpg
+
+import lb
 
 DATABASE_URL = os.getenv("DATABASE_URL")
 
@@ -451,6 +453,97 @@ async def nearest_date_on_or_before(season, target):
             WHERE season = $1 AND scan_date <= $2
             """,
             season, target,
+        )
+
+
+MAX_WINDOW_DAYS = 3650
+
+
+def is_merits_dataset(dataset):
+    """True for a server's merits export (s375, sos8_s375), False for scans (sos8)."""
+    return re.fullmatch(r"(?:.+_)?s\d+", str(dataset)) is not None
+
+
+async def resolve_window_dates(dataset, window=None, arrow="→"):
+    """
+    Which two stored dates a window means: (base_date, end_date, label), or
+    (None, None, reason). Shared by the bot and the website.
+
+    An export is stored by its last day, so the export of a window's first day
+    already holds that day's merits: for exports a start date counts from the
+    export of the day before. A scan is taken as its day begins, so a start date
+    is that day's scan.
+
+    For exports, (None, end_date, label) means the window reaches back to the
+    season's first day: the export of end_date is the whole answer.
+    """
+    dates = await get_latest_dates(dataset, n=1)
+    if not dates:
+        return None, None, "No data stored yet."
+    newest = dates[0]
+    exports = is_merits_dataset(dataset)
+    first_day_back = timedelta(days=1 if exports else 0)
+
+    parsed = lb.parse_window(window) if window else None
+    if parsed is None or parsed[0] == "season":
+        return await get_oldest_date(dataset), newest, "Season to date"
+
+    kind, arg = parsed
+    end_date = newest
+    if kind == "days":
+        target = newest - timedelta(days=min(arg, MAX_WINDOW_DAYS))
+        label = f"Last {arg} day{'s' if arg != 1 else ''}"
+    elif kind == "since":
+        target = arg - first_day_back
+        label = f"Since {arg}"
+    elif kind == "on":
+        # What was generated ON that day: that day minus the day before.
+        end_date = await nearest_date_on_or_before(dataset, arg)
+        if end_date is None:
+            return None, None, f"No data stored on or before {arg}."
+        target = end_date - timedelta(days=1)
+        label = f"On {end_date}"
+    else:   # range
+        start, end = arg
+        end_date = await nearest_date_on_or_before(dataset, end)
+        if end_date is None:
+            return None, None, f"No data stored on or before {end}."
+        target = start - first_day_back
+        label = f"{start} {arrow} {end}"
+
+    if exports and target >= end_date:
+        return None, None, f"Nothing exported for that window yet: the newest export is {end_date}."
+
+    base_date = await nearest_date_on_or_before(dataset, target)
+    if base_date is None and exports:
+        season_first = await get_period_start(dataset, end_date)
+        if season_first and target < season_first:
+            return None, end_date, _with_dates(label, season_first, end_date, arrow, kind)
+    if base_date is None:
+        base_date = await get_oldest_date(dataset)
+        label += " (limited by available history)"
+    if base_date is None or base_date == end_date:
+        return None, None, f"Not enough history for that window: only {end_date} is stored."
+
+    # The days covered: an export window starts the day after its base export
+    return base_date, end_date, _with_dates(label, base_date + first_day_back, end_date, arrow, kind)
+
+
+def _with_dates(label, first, last, arrow, kind):
+    """The label plus the days really used, where they differ from what was asked for."""
+    if kind == "on" or label.endswith(str(last)):
+        return label
+    if str(first) in label:
+        return f"{label} · through {last}"
+    return f"{label} · {last}" if first == last else f"{label} · {first} {arrow} {last}"
+
+
+async def get_period_start(dataset, period_end):
+    """First day a stored export counts from."""
+    async with pool().acquire() as conn:
+        return await conn.fetchval(
+            "SELECT period_start FROM scan_meta WHERE season = $1 AND scan_date = $2",
+            dataset, period_end,
         )
 
 
