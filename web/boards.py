@@ -11,10 +11,6 @@ from season_config import ID_COLUMN_MERITS
 from web import data
 
 
-def _traded(get):
-    return max(0, get("Total Merits") - get("Enemy Merits"))
-
-
 def _efficiency(get):
     power = get("Historical Highest Power")
     return round(get("Total Merits") / (power / 1_000_000)) if power else 0
@@ -31,8 +27,8 @@ BOARDS = [
     dict(key="enemy", group="Merits", title="Enemy merits", command="!topreal",
          source="merits", value="Enemy Merits"),
     dict(key="traded", group="Merits", title="Traded merits", command="!toptraders",
-         source="merits", value=_traded, drop_zero=True, single_server=True,
-         extras={"total": "Total Merits", "enemy": "Enemy Merits"},
+         source="merits", value=data.traded_merits, drop_zero=True, single_server=True,
+         extras={"total": "Total Merits"},
          note="Total merits minus enemy merits."),
     dict(key="efficiency", group="Merits", title="Merits per 1M power", command="!topefficiency",
          source="merits", value=_efficiency),

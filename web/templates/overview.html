@@ -51,7 +51,7 @@
 <div class="grid cols-3 mb" data-enter="3">
   <div class="panel stat"><div class="label">{{ icon('merits') }}Merits</div>
     <div class="value" {% if me %}data-count title="{{ me.total|full }}"{% endif %}>{{ me.total|fmt if me else '–' }}</div>
-    <div class="sub">{% if me %}{{ me.enemy|fmt }} from enemies{% endif %}</div></div>
+    <div class="sub">{% if me %}{{ me.traded|fmt }} traded{% endif %}</div></div>
   <div class="panel stat"><div class="label">{{ icon('deads') }}T4/T5 deads</div>
     <div class="value" {% if me %}data-count title="{{ me.deads|full }}"{% endif %}>{{ me.deads|fmt if me else '–' }}</div><div class="sub">Only tracks T4 and T5</div></div>
   <div class="panel stat"><div class="label">{{ icon('healed') }}Units healed (resources)</div>
