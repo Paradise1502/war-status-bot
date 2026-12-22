@@ -601,6 +601,7 @@ body.loading main { opacity: .55; transition: opacity .2s; pointer-events: none;
 .side-name.them .result-badge { background: var(--enemy); }
 .duel.first .a, .duel.first .b { font-size: 28px; }
 .duel.first .track { height: 14px; }
+.down { display: block; font: 500 11px/1.4 var(--body); letter-spacing: 0; color: var(--faint); }
 .last-met { margin: 20px 0 0; padding-top: 16px; border-top: 1px solid var(--line); text-align: center; color: var(--muted); font-size: 13px; }
 .last-met a { color: var(--gold); }
 .last-met b { color: var(--text); font-weight: 600; }
