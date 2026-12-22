@@ -514,14 +514,9 @@ async def zone_preview(season, zone):
             "mana_asof": date.fromisoformat(win["latest_title"]) if "error" not in win else None}
 
 
-# Categories a side can win in a zone result (deads, power and traded merits aren't "won").
-RESULT_STATS = [("merits", "Merits"),
-                ("healed", "Units healed (resources)"), ("mana", "Mana gathered"), ("heal_mana", "Mana used")]
-
-
 async def zone_result(season, zone, per_server, detail):
     """
-    The zone's result card: per fight, who leads on merits, by how much, how many categories each side won, and each side's top 3.
+    The zone's result card: per fight, who leads on merits, by how much, and each side's top 3.
     A zone where everyone fights is shown camp vs camp when the season names camps.
     """
     if zone.get("upcoming") or not detail.get("table"):
@@ -534,12 +529,9 @@ async def zone_result(season, zone, per_server, detail):
         key = "merits"
         hi, lo = max(a[key], b[key]), min(a[key], b[key])
         winner = None if a[key] == b[key] else ("a" if a[key] > b[key] else "b")
-        won_a = sum(1 for k, _ in RESULT_STATS if a[k] > b[k])
-        won_b = sum(1 for k, _ in RESULT_STATS if b[k] > a[k])
         fights.append({
             "a": a, "b": b, "key": key, "winner": winner,
             "margin": round(100 * (hi - lo) / lo) if lo else None,
-            "won_a": won_a, "won_b": won_b,
             "top_a": await _top_merits(a_servers, season, zone["merits_window"], limit=3),
             "top_b": await _top_merits(b_servers, season, zone["merits_window"], limit=3),
         })
@@ -576,8 +568,7 @@ def _result_text(season, zone, fights, podium, finished):
             win = a if f["winner"] == "a" else b
             verb = "win" if finished else "lead"
             margin = f" (+{f['margin']}%)" if f["margin"] is not None else ""
-            lines.append(f"⚔️ {a} vs {b}: **{win} {verb}** on {what}, {va} to {vb}{margin} · "
-                         f"categories {f['won_a']}–{f['won_b']}")
+            lines.append(f"⚔️ {a} vs {b}: **{win} {verb}** on {what}, {va} to {vb}{margin}")
         else:
             lines.append(f"⚔️ {a} vs {b}: even on {what}, {va} to {vb}")
         for side, top in ((a, f["top_a"]), (b, f["top_b"])):
