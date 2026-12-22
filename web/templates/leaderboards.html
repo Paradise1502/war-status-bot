@@ -7,7 +7,7 @@
   <div>
     <div class="eyebrow">{{ board.group }} · {{ server|server }}</div>
     <h1>{{ 'Top' if top else 'Lowest' }} {{ board.title|lower if board.title[0] != 'T' else board.title }}</h1>
-    <p>{% if result.label %}{{ result.label }} · {% endif %}{% if result.total is defined %}{{ result.total }} players ranked · {% endif %}same numbers as <code>{{ board.command }}</code> in Discord</p>
+    <p>{% if result.label %}{{ result.label|nice_dates }} · {% endif %}{% if result.total is defined %}{{ result.total }} players ranked · {% endif %}same numbers as <code>{{ board.command }}</code> in Discord</p>
   </div>
   {% if result.entries %}
   <div class="hero-side"><a class="btn ghost" href="{{ request.url.include_query_params(format='csv') }}">{{ icon('download') }}Download CSV</a></div>
@@ -56,7 +56,7 @@
     {% elif not shown %}
     <div class="notice">No players matched those filters.</div>
     {% else %}
-    {% if shown|length >= 3 %}
+    {% if top and shown|length >= 3 %}
     <div class="podium">
       {% for i in [1, 0, 2] %}{% set e = shown[i] %}
       <a class="panel place p{{ i + 1 }} {% if i == 0 %}lit{% endif %} {{ row_class(e, me_id, mark_home) }}" href="/player/{{ e.lord_id }}?season={{ season }}">
@@ -79,7 +79,7 @@
         <tbody>
         {% for e in shown %}
           <tr class="{{ row_class(e, me_id, mark_home) }}">
-            {{ rank_cell(loop.index) }}{{ player_cell(e, season, me_id) }}
+            {{ rank_cell(loop.index, top) }}{{ player_cell(e, season, me_id) }}
             <td class="n dim" title="{{ e.power|full }}">{{ e.power|fmt }}</td>
             {% if board.key == 'traded' %}<td class="n dim extra">{{ e.total|fmt }}</td><td class="n dim extra">{{ e.enemy|fmt }}</td>{% endif %}
             {% if board.key in ('manaused', 'deads') %}<td class="n dim extra">{{ e.t5|fmt }}</td><td class="n dim extra">{{ e.t4|fmt }}</td>{% endif %}
@@ -90,7 +90,7 @@
         </tbody>
       </table>
     </div>
-    <p class="fine">{{ result.dates }}{% if board.note %} · {{ board.note }}{% endif %} · minimum {{ (board.min_power or 50000000)|fmt }} highest power</p>
+    <p class="fine">{{ result.dates|nice_dates }}{% if board.note %} · {{ board.note }}{% endif %} · minimum {{ (board.min_power or 50000000)|fmt }} highest power</p>
     {% endif %}
   </div>
 </div>

@@ -5,13 +5,13 @@
 <div data-swap>
 <section class="hero" data-enter>
   <div>
-    <div class="eyebrow">NVR's two teams{% if info.label %} · {{ info.label }}{% endif %}</div>
+    <div class="eyebrow">NVR's two teams{% if info.label %} · {{ info.label|nice_dates }}{% endif %}</div>
     <h1>Sun vs Moon</h1>
-    <p>Team members in both scans of the window. Merits come from NVR's export{% if info.merits_label %} ({{ info.merits_label }}){% endif %}.</p>
+    <p>Team members in both scans of the window. Merits come from NVR's export{% if info.merits_label %} ({{ info.merits_label|nice_dates }}){% endif %}.</p>
   </div>
   {% if not info.error %}<div class="hero-side"><a class="btn ghost" href="{{ request.url.include_query_params(format='csv') }}">{{ icon('download') }}Download CSV</a></div>{% endif %}
 </section>
-<form class="panel filters mb" method="get" data-enter="2" data-live>
+<form class="filters mb" method="get" data-enter="2" data-live>
   {{ season_window(seasons, season, window_choices, window_choice, date_from, date_to) }}
   <noscript><button class="btn" type="submit">Show</button></noscript>
 </form>

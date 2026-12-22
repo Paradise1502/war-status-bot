@@ -49,7 +49,7 @@
   <div class="toolbar-left">
     <div class="search" data-search="go">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4"/></svg>
-      <input type="search" placeholder="Find a player by name or ID" aria-label="Find a player by name or lord ID" autocomplete="off" spellcheck="false" data-season="{{ season or '' }}">
+      <input type="search" placeholder="Player name or ID" aria-label="Find a player by name or lord ID" autocomplete="off" spellcheck="false" data-season="{{ season or '' }}">
       <ul class="search-results" role="listbox" hidden></ul>
     </div>
     {% for s in (seasons or []) if s.key == season %}

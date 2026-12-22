@@ -185,6 +185,20 @@ class ZoneStatsFromExports(unittest.TestCase):
         self.assertEqual((s["deads"], s["healed"], s["power"], s["players"], s["merits"]), (3, 7, 60_000_000, 1, 10))
 
 
+class ZoneChart(unittest.TestCase):
+    def test_a_late_or_incomplete_export_is_not_a_drop(self):
+        d1, d2, d3 = date(2026, 12, 18), date(2026, 12, 19), date(2026, 12, 20)
+        by_day = {d1: {"375": 10, "60": 20, "620": 5}, d2: {"375": 15, "60": 3}, d3: {"375": 18, "60": 30, "620": 9}}
+        self.assertEqual(insights._filled_days(by_day, ["375"], ["60", "620"]),
+                         [(d1, 10, 25), (d2, 15, 25), (d3, 18, 39)])
+
+
+class Dates(unittest.TestCase):
+    def test_labels_read_like_dates(self):
+        self.assertEqual(app.nice_dates("Last 7 days · 2026-12-14 → 2026-12-20"), "Last 7 days · 14 Dec → 20 Dec")
+        self.assertEqual(app.nice_dates(None), "")
+
+
 class Ids(unittest.TestCase):
     def test_parse_ids(self):
         self.assertEqual(data.parse_ids("10794959, 4446697;10794959\n12 abc"), ["10794959", "4446697"])

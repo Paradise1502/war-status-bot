@@ -15,8 +15,9 @@ def line_chart(points, *, width=360, height=150, color="#d9ae5a", label=""):
     w, h = width - pad_l - pad_r, height - pad_t - pad_b
     values = [v for _, v in points]
     lo, hi = min(values), max(values)
-    if hi == lo:
-        hi = lo + 1
+    flat = max(1, hi // 50)            # a level that hardly moves still gets three different labels
+    if hi - lo < flat:
+        lo, hi = max(0, lo - flat // 2), hi + flat // 2 + 1
     span = hi - lo
     lo_axis = max(0, lo - span * 0.08)
     hi_axis = hi + span * 0.08
@@ -43,7 +44,7 @@ def line_chart(points, *, width=360, height=150, color="#d9ae5a", label=""):
         anchor = "start" if i == 0 and n > 1 else ("end" if i == n - 1 and n > 1 else "middle")
         ticks.append(f'<text x="{x(i):.1f}" y="{height - 6}" text-anchor="{anchor}">{d.strftime("%d %b")}</text>')
     dots = "".join(
-        f'<circle cx="{x(i):.1f}" cy="{y(v):.1f}" r="2.5" fill="{color}"><title>{d.isoformat()}: {v:,}</title></circle>'
+        f'<circle cx="{x(i):.1f}" cy="{y(v):.1f}" r="2.5" fill="{color}"><title>{d:%d %b}: {v:,}</title></circle>'
         for i, (d, v) in enumerate(points))
     gid = f"g{abs(hash((label, n, hi))) % 10**8}"
     svg = (
@@ -87,7 +88,7 @@ def duel_chart(rows, *, width=560, height=190, us="#f6d58c", them="#e5675a", lab
     for idx, color in ((2, them), (1, us)):   # ours drawn last, on top
         pts = " ".join(f"{'M' if i == 0 else 'L'}{x(i):.1f},{y(r[idx]):.1f}" for i, r in enumerate(rows))
         dots = "".join(f'<circle cx="{x(i):.1f}" cy="{y(r[idx]):.1f}" r="2.8" fill="{color}">'
-                       f'<title>{r[0].isoformat()}: {r[idx]:,}</title></circle>' for i, r in enumerate(rows))
+                       f'<title>{r[0]:%d %b}: {r[idx]:,}</title></circle>' for i, r in enumerate(rows))
         lines.append(f'<path d="{pts}" fill="none" stroke="{color}" stroke-width="2.2" stroke-linejoin="round"/>{dots}')
     return Markup(
         f'<svg class="chart" viewBox="0 0 {width} {height}" role="img" aria-label="{escape(label)}">'

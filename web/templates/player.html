@@ -94,7 +94,7 @@
 
 {% if extras and extras.zones %}
 <div class="section-title" data-enter="3"><h2>My zones</h2><span class="faint">What you did in each zone's own time frame · rank within {{ info.server|server }}</span></div>
-<div class="zone-cards mb" data-enter="3">
+<div class="zone-cards cols-{{ [extras.zones|length, 4]|min }} mb" data-enter="3">
   {% for z in extras.zones %}
   <section class="panel myzone {% if z.live %}live{% endif %} {% if not z.stats %}idle{% endif %}">
     <div class="zc-head"><h3>{{ z.name }}</h3>{% if z.live %}<span class="badge-live">Now</span>{% endif %}</div>
@@ -133,8 +133,8 @@
 
 <div class="section-title" data-enter="3"><h2>Day by day</h2><span class="faint">What you gained each day · your best day is lit</span></div>
 <div class="grid cols-3" data-enter="3">
-  {% for label, kind, svg, wide in charts %}
-  <section class="panel {% if wide %}chart-wide{% endif %}"><h3>{{ label }}</h3>{{ svg }}</section>
+  {% for label, svg in charts %}
+  <section class="panel"><h3>{{ label }}</h3>{{ svg }}</section>
   {% endfor %}
 </div>
 {% endif %}
