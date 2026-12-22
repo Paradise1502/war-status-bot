@@ -358,13 +358,13 @@ async def teams(season, window):
 # Zones: every alliance fights in every zone, with its own pairings and dates
 # ---------------------------------------------------------------------------
 
-SIDE_STATS = ["power", "power_now", "deads", "healed", "mana", "merits", "traded", "heal_mana"]
+SIDE_STATS = ["power", "power_now", "deads", "healed", "merits", "heal_mana"]
 
 
 async def server_stats(season, window, merits_window=None):
     """Totals per server for a window, players with 50M+ highest power (like !matchups).
 
-    Mana is a scan gain; everything else comes from each server's export.
+    From each server's export. A server without one gets its players and power from the scans.
     Returns (per_server, scan_window, merits_label).
     """
     async def load():
@@ -376,21 +376,16 @@ async def server_stats(season, window, merits_window=None):
             col = lambda *n: lb.find_col(h, *n)
             c_id, c_srv, c_hp = col("lord_id"), col("home_server"), col("highest_power")
             c_now = col("power")
-            prev_map = {r.get(c_id, ""): r for r in prev}
-            cols = {"mana": col("mana")}
+            before = {r.get(c_id, "") for r in prev}
             for r in latest:
                 srv = _digits(r.get(c_srv, ""))
                 hp = lb.to_int(r.get(c_hp, 0))
-                base = prev_map.get(r.get(c_id, ""))
-                if hp < MIN_POWER or base is None:
+                if hp < MIN_POWER or r.get(c_id, "") not in before:
                     continue
                 s = per_server.setdefault(srv, {k: 0 for k in SIDE_STATS} | {"players": 0})
                 s["players"] += 1
                 s["power"] += hp
                 s["power_now"] += lb.to_int(r.get(c_now, 0))
-                for k, c in cols.items():
-                    if c:
-                        s[k] += max(0, lb.to_int(r.get(c, 0)) - lb.to_int(base.get(c, 0)))
 
         merits_label = None
         for srv in data.season_servers(season):
@@ -405,7 +400,7 @@ async def server_stats(season, window, merits_window=None):
             c_hp = col("Historical Highest Power")
             # Deads (T4+T5 only), healing, power and players come from the export:
             # every server has one, and scans can be days late. Healed = healed with resources (no free
-            # heals), as Felix chose. Only mana gathered is scan-only.
+            # heals), as Felix chose.
             x = {"deads": 0, "healed": 0, "power": 0, "power_now": 0, "players": 0}
             for r in rows:
                 hp = lb.to_int(r.get(c_hp, 0))
@@ -413,7 +408,6 @@ async def server_stats(season, window, merits_window=None):
                     continue
                 get = lambda c: lb.to_int(r.get(col(c), 0))
                 s["merits"] += get("Total Merits")
-                s["traded"] += data.traded_merits(get)
                 s["heal_mana"] += data.healing_mana(get("T5 Healed"), get("T4 Healed"))
                 x["deads"] += get("T4 Deaths") + get("T5 Deaths")
                 x["healed"] += get("T4 Healed") + get("T5 Healed")
@@ -460,20 +454,12 @@ async def zone_detail(season, zone):
     """One zone: its fights, every alliance in it, top players and day-by-day trends."""
     if zone.get("upcoming"):
         return await zone_preview(season, zone)
-    per_server, win, merits_label = await server_stats(season, zone["window"], zone["merits_window"])
-    out = {"error": win.get("error"), "label": win.get("label"), "merits_label": merits_label,
-           "scan_missing": "error" in win,
-           # Mana gathered is the only scan number left, and scans can be days late
-           "mana_asof": date.fromisoformat(win["latest_title"]) if "error" not in win else None}
-    if out["scan_missing"] and zone["start"] and not zone.get("upcoming"):
-        newest = await db.get_latest_dates(season, n=1)
-        if newest and newest[0] <= zone["start"]:
-            # The zone's baseline scan is in, but nothing newer yet: say what's missing
-            out["error"] = (f"No scan since {newest[0]:%d %b} yet, so mana gathered shows — "
-                            f"until a newer scan is uploaded. Everything else comes "
-                            f"from the exports and is up to date.")
+    per_server, _, merits_label = await server_stats(season, zone["window"], zone["merits_window"])
+    table = _zone_table(per_server, zone["servers"])
+    if zone["start"] and zone["end"] and zone["start"] <= date.today() <= zone["end"] and not any(r["merits"] for r in table):
+        return await zone_preview(season, zone)     # first day: the numbers arrive the morning after
+    out = {"label": merits_label, "table": table}
     out["fights"] = [{"a": _side(per_server, a), "b": _side(per_server, b)} for a, b in zone["fights"]]
-    out["table"] = _zone_table(per_server, zone["servers"])
     out["top_merits"] = await _top_merits(zone["servers"], season, zone["merits_window"], limit=10)
     out["top_heal"] = await _top_merits(zone["servers"], season, zone["merits_window"], limit=10,
                                         value=lambda get: data.healing_mana(get("T5 Healed"), get("T4 Healed")))
@@ -497,9 +483,9 @@ async def zone_detail(season, zone):
 
 
 async def zone_preview(season, zone):
-    """A zone that hasn't started: how both sides have done this season so far, and the last time they met."""
-    per_server, win, _ = await server_stats(season, "season", "season")
-    earlier = [z for z in data.season_zones(season) if z["start"] and not z["upcoming"]]
+    """A zone without numbers yet: how both sides have done this season so far, and the last time they met."""
+    per_server, _, _ = await server_stats(season, "season", "season")
+    earlier = [z for z in data.season_zones(season) if z["start"] and not z["upcoming"] and z["index"] < zone["index"]]
     fights = []
     for a, b in zone_pairings(season, zone):
         fight = {"a": _side(per_server, a), "b": _side(per_server, b), "last": None,
@@ -512,9 +498,7 @@ async def zone_preview(season, zone):
                                  "a": _side(then, a)["merits"], "b": _side(then, b)["merits"]}
                 break
         fights.append(fight)
-    return {"preview": True, "fights": fights, "table": [], "trends": [], "result": None,
-            "scan_missing": "error" in win,
-            "mana_asof": date.fromisoformat(win["latest_title"]) if "error" not in win else None}
+    return {"preview": True, "fights": fights, "table": [], "trends": [], "result": None}
 
 
 async def zone_result(season, zone, per_server, detail):

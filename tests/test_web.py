@@ -155,19 +155,13 @@ class ZoneMerits(unittest.TestCase):
         self.assertIsNotNone(asyncio.run(run(False))[0])
 
 
-class ZoneWithoutNewScan(unittest.TestCase):
-    def test_scan_stats_show_dashes_not_zeros(self):
-        # Zone started but only its baseline scan is in: mana gathered (scan-only) are "—"
-        side = {"servers": [{"id": "375"}], "tags": ["NVR"], "players": 0, "merits": 736,
-                "traded": 1, "kills": 0, "deads": 0, "healed": 0, "mana": 0, "heal_mana": 32, "power": 100, "power_now": 75}
+class ZoneCurrentPower(unittest.TestCase):
+    def test_shows_how_far_each_side_is_down(self):
+        side = {"merits": 736, "deads": 0, "healed": 0, "heal_mana": 32, "power": 100, "power_now": 75}
         # Importing the page runs its body, so let page-only names be blank here
         env = app.templates.env.overlay(undefined=jinja2.ChainableUndefined)
-        render = lambda no_scan: env.from_string(
-            '{% from "zones.html" import duel_rows %}{{ duel_rows(s, s, n, None if n else d) }}').render(s=side, n=no_scan, d=date(2026, 12, 20))
-        self.assertEqual(render(True).count(">—<"), 2)  # mana gathered, both sides, both sides
-        self.assertNotIn(">—<", render(False))
-        self.assertIn("scan of 20 Dec", render(False))
-        self.assertEqual(render(True).count("25 down · 25%"), 2)
+        page = env.from_string('{% from "zones.html" import duel_rows %}{{ duel_rows(s, s) }}').render(s=side)
+        self.assertEqual(page.count("25 down · 25%"), 2)
 
 
 class ZoneStatsFromExports(unittest.TestCase):
@@ -185,8 +179,8 @@ class ZoneStatsFromExports(unittest.TestCase):
                 data._cache.clear()
                 return await insights.server_stats("sos3b", "2026-12-18..2026-12-24")
         s = asyncio.run(run())[0]["375"]
-        self.assertEqual((s["deads"], s["healed"], s["power"], s["players"], s["merits"], s["traded"], s["power_now"]),
-                         (3, 7, 60_000_000, 1, 10, 2, 45_000_000))
+        self.assertEqual((s["deads"], s["healed"], s["power"], s["players"], s["merits"], s["power_now"]),
+                         (3, 7, 60_000_000, 1, 10, 45_000_000))
 
 
 class ZonePreview(unittest.TestCase):
@@ -205,6 +199,13 @@ class ZonePreview(unittest.TestCase):
             fight = asyncio.run(insights.zone_detail("sos3b", zones[2]))["fights"][0]
         self.assertEqual((fight["a"]["merits"], fight["b"]["merits"]), (9, 0))
         self.assertEqual((fight["last"]["name"], fight["last"]["a"], fight["last"]["b"]), ("Statue", 2, 5))
+
+    def test_first_day_of_a_zone_still_shows_the_preview(self):
+        zone = {"index": 0, "start": date.today(), "end": date.today(), "upcoming": False, "servers": ["375"],
+                "window": "w", "merits_window": "w"}
+        with mock.patch.object(insights, "server_stats", mock.AsyncMock(return_value=({}, {}, None))), \
+             mock.patch.object(insights, "zone_preview", mock.AsyncMock(return_value="preview")):
+            self.assertEqual(asyncio.run(insights.zone_detail("sos3b", zone)), "preview")
 
 
 class ZoneChart(unittest.TestCase):
