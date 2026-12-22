@@ -33,6 +33,7 @@
     <div class="topbar-right">
       <nav class="tabs right" aria-label="More">
         <a class="tab" href="/zones{{ q }}" {% if active == 'zones' %}aria-current="page"{% endif %}>{{ icon('zones') }}Zones</a>
+        <a class="tab" href="/trading{{ q }}" {% if active == 'trading' %}aria-current="page"{% endif %}>{{ icon('trading') }}Trading</a>
         <a class="tab" href="/teams{{ q }}" {% if active == 'teams' %}aria-current="page"{% endif %}>{{ icon('teams') }}Sun vs Moon</a>
         <a class="tab" href="/me{{ q }}" {% if active == 'me' %}aria-current="page"{% endif %}>{{ icon('me') }}My page</a>
       </nav>

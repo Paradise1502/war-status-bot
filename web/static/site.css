@@ -112,7 +112,8 @@ code { font-size: 12px; color: var(--gold-hi); background: rgba(217,174,90,.08);
 
 .topbar-right { display: flex; align-items: center; min-width: 0; }
 .userbox { margin-left: auto; padding-left: 12px; height: 68px; display: flex; align-items: center; gap: 8px; }
-@media (max-width: 1360px) { .userbox .who { display: none; } .tab { padding: 0 12px; } }
+@media (max-width: 1360px) { .userbox .who { display: none; } .tab { padding: 0 12px; white-space: nowrap; } }
+@media (max-width: 1240px) { .tab svg { display: none; } }
 .userbox .avatar { object-fit: cover; flex: none; width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--line-strong); display: grid; place-items: center; color: var(--gold); background: var(--panel-solid); font-weight: 600; }
 .userbox .who { line-height: 1.15; }
 .userbox .who b { display: block; font-size: 13px; max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -601,6 +602,9 @@ body.loading main { opacity: .55; transition: opacity .2s; pointer-events: none;
 .side-name.them .result-badge { background: var(--enemy); }
 .duel.first .a, .duel.first .b { font-size: 28px; }
 .duel.first .track { height: 14px; }
+.last-met { margin: 20px 0 0; padding-top: 16px; border-top: 1px solid var(--line); text-align: center; color: var(--muted); font-size: 13px; }
+.last-met a { color: var(--gold); }
+.last-met b { color: var(--text); font-weight: 600; }
 .fight-top { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 178px; margin-top: 16px; }
 
 /* Overview: the zone being fought right now */

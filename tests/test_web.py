@@ -196,6 +196,16 @@ class ZoneChart(unittest.TestCase):
                          [(d1, 10, 25), (d2, 15, 25), (d3, 18, 39)])
 
 
+class TradedPerDay(unittest.TestCase):
+    def test_incomplete_or_late_first_exports(self):
+        d = lambda n: date(2026, 12, n)
+        by_day = {d(11): {"375": 5}, d(12): {"375": 9, "60": 40}, d(13): {"375": 2}, d(14): {"375": 12, "60": 41}}
+        # 13 Dec is incomplete: no gain that day, the next export catches up
+        self.assertEqual(insights._day_gains(by_day, "375", d(11)), [(d(11), 5), (d(12), 4), (d(13), 0), (d(14), 3)])
+        # First export after the season start holds several days, so it isn't one day's gain
+        self.assertEqual(insights._day_gains(by_day, "60", d(11)), [(d(14), 1)])
+
+
 class StaticFiles(unittest.TestCase):
     def test_stylesheet_address_follows_its_content(self):
         # Browsers keep static files for a day: a changed file needs a new address
