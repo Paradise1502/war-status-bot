@@ -526,11 +526,11 @@ async def teams_page(request: Request):
     ctx = await season_context(request)
     info = await insights.teams(ctx["season"], ctx["window"])
     if request.query_params.get("format") == "csv":
-        rows = [[t, p["lord_id"], p["name"], p["alliance"], p["power"], p["merits"], p["enemy"],
+        rows = [[t, p["lord_id"], p["name"], p["alliance"], p["power"], p["merits"], p["traded"],
                  p["deads"], p["healed"], p["mana"], p["heal_mana"]]
                 for t in info["teams"] for p in info["teams"][t]["players"]]  # empty when no scans
         return csv_response(f"nvr_sun_moon_{ctx['season']}.csv",
-                            ["team", "lord_id", "name", "alliance", "highest_power", "merits", "enemy_merits",
+                            ["team", "lord_id", "name", "alliance", "highest_power", "merits", "traded_merits",
                              "t4_t5_deads", "units_healed_resources", "mana_gathered", "mana_used"], rows)
     return page(request, "teams.html", user, "teams", info=info, **ctx)
 

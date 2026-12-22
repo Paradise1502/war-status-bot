@@ -69,7 +69,7 @@ async def player(season, lord_id):
             d = {k.strip(): v for k, v in r["data"].items()}
             get = lambda c: lb.to_int(d.get(c))
             out["merits_history"].append({
-                "date": r["scan_date"], "merits": get("Total Merits"), "enemy": get("Enemy Merits"),
+                "date": r["scan_date"], "merits": get("Total Merits"), "traded": data.traded_merits(get),
                 "heal_mana": data.healing_mana(get("T5 Healed"), get("T4 Healed")),
                 "deads": get("T4 Deaths") + get("T5 Deaths"),
                 "healed": get("T4 Healed") + get("T5 Healed"),
@@ -176,7 +176,7 @@ async def player_extras(season, lord_id, info):
             prog = await data.progress(season, z["window"], [lord], z["merits_window"])
             p = prog["players"][0] if prog["players"] else {}
             stats = {
-                "merits": p.get("merits", {}).get("total"), "enemy": p.get("merits", {}).get("enemy"),
+                "merits": p.get("merits", {}).get("total"),
                 "deads": p.get("merits", {}).get("deads"),
                 "healed": p.get("merits", {}).get("healed"), "mana": p.get("scan", {}).get("mana"),
                 "heal_mana": p.get("merits", {}).get("heal_mana"),
@@ -234,7 +234,7 @@ def _discord_summary(season, info, extras):
 # Rows of the side-by-side compare: (key, label, source history, history key).
 COMPARE_ROWS = [
     ("merits", "Merits", "merits_history", "merits"),
-    ("enemy", "Enemy merits", "merits_history", "enemy"),
+    ("traded", "Traded merits", "merits_history", "traded"),
     ("deads", "T4/T5 deads", "merits_history", "deads"),
     ("healed", "Units healed (resources)", "merits_history", "healed"),
     ("mana", "Mana gathered", "scan_history", "mana"),
@@ -251,7 +251,7 @@ async def compare(season, a, b):
 
     def row(label, va, vb, key=None, week=None):
         win = None
-        if va is not None and vb is not None and va != vb:
+        if key != "traded" and va is not None and vb is not None and va != vb:  # trading more isn't "ahead"
             win = 0 if va > vb else 1
             out["wins"][win] += 1
         total = (va or 0) + (vb or 0)
@@ -291,7 +291,7 @@ async def teams(season, window):
         win = await data.scan_window(season, window)
         out = {"error": win.get("error"), "label": win.get("label"), "teams": {}, "missing": []}
         stats = {t: {"players": [], "power": 0, "deads": 0, "healed": 0, "mana": 0,
-                     "merits": 0, "enemy": 0, "heal_mana": 0} for t in TEAMS}
+                     "merits": 0, "traded": 0, "heal_mana": 0} for t in TEAMS}
 
         # Merits for the window from NVR's export (like !groupstats)
         home = data.season_cfg(season)["home"]
@@ -330,13 +330,13 @@ async def teams(season, window):
                 entry = {"lord_id": lid, "name": r.get(col("name"), "?"),
                          "alliance": r.get(col("alliance_tag"), ""),
                          "power": lb.to_int(r.get(col("highest_power"), 0)), **g,
-                         "merits": mget(lid, "Total Merits"), "enemy": mget(lid, "Enemy Merits"),
+                         "merits": mget(lid, "Total Merits"), "traded": data.traded_merits(lambda c: mget(lid, c)),
                          "deads": mget(lid, "T4 Deaths") + mget(lid, "T5 Deaths"),
                          "healed": mget(lid, "T4 Healed") + mget(lid, "T5 Healed"),
                          "heal_mana": data.healing_mana(mget(lid, "T5 Healed"), mget(lid, "T4 Healed"))}
                 s = stats[team]
                 s["players"].append(entry)
-                for k in ("power", "deads", "healed", "mana", "merits", "enemy", "heal_mana"):
+                for k in ("power", "deads", "healed", "mana", "merits", "traded", "heal_mana"):
                     s[k] += entry[k]
 
         for t in TEAMS:
@@ -358,7 +358,7 @@ async def teams(season, window):
 # Zones: every alliance fights in every zone, with its own pairings and dates
 # ---------------------------------------------------------------------------
 
-SIDE_STATS = ["power", "deads", "healed", "mana", "merits", "enemy", "heal_mana"]
+SIDE_STATS = ["power", "deads", "healed", "mana", "merits", "traded", "heal_mana"]
 
 
 async def server_stats(season, window, merits_window=None):
@@ -411,7 +411,7 @@ async def server_stats(season, window, merits_window=None):
                     continue
                 get = lambda c: lb.to_int(r.get(col(c), 0))
                 s["merits"] += get("Total Merits")
-                s["enemy"] += get("Enemy Merits")
+                s["traded"] += data.traded_merits(get)
                 s["heal_mana"] += data.healing_mana(get("T5 Healed"), get("T4 Healed"))
                 x["deads"] += get("T4 Deaths") + get("T5 Deaths")
                 x["healed"] += get("T4 Healed") + get("T5 Healed")
@@ -435,7 +435,7 @@ def _zone_table(per_server, servers):
     """One row per alliance in the zone, best merits first; servers with no data are left out."""
     rows = [_side(per_server, [s]) for s in servers]
     rows = [r for r in rows if r["players"] or r["servers"][0].get("has_export")]
-    return sorted(rows, key=lambda e: (e["merits"], e["enemy"]), reverse=True)
+    return sorted(rows, key=lambda e: e["merits"], reverse=True)
 
 
 async def zones_summary(season):
@@ -491,8 +491,8 @@ async def zone_detail(season, zone):
     return out
 
 
-# Categories a side can win in a zone result (deads and power aren't "won").
-RESULT_STATS = [("merits", "Merits"), ("enemy", "Enemy merits"),
+# Categories a side can win in a zone result (deads, power and traded merits aren't "won").
+RESULT_STATS = [("merits", "Merits"),
                 ("healed", "Units healed (resources)"), ("mana", "Mana gathered"), ("heal_mana", "Mana used")]
 
 
@@ -617,7 +617,7 @@ async def zone_trends(season, ours, theirs):
     return await data.cached(("zone_trends", season, tuple(ours), tuple(theirs)), load)
 
 
-TEAM_RANK_STATS = [("merits", "Merits"), ("enemy", "Enemy merits"),
+TEAM_RANK_STATS = [("merits", "Merits"), ("traded", "Traded merits"),
                    ("deads", "T4/T5 deads"), ("healed", "Units healed (resources)"), ("mana", "Mana gathered"),
                    ("heal_mana", "Mana used on healing")]
 

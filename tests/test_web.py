@@ -157,7 +157,7 @@ class ZoneWithoutNewScan(unittest.TestCase):
     def test_scan_stats_show_dashes_not_zeros(self):
         # Zone started but only its baseline scan is in: mana gathered (scan-only) are "—"
         side = {"servers": [{"id": "375"}], "tags": ["NVR"], "players": 0, "merits": 736,
-                "enemy": 735, "kills": 0, "deads": 0, "healed": 0, "mana": 0, "heal_mana": 32, "power": 0}
+                "traded": 1, "kills": 0, "deads": 0, "healed": 0, "mana": 0, "heal_mana": 32, "power": 0}
         # Importing the page runs its body, so let page-only names be blank here
         env = app.templates.env.overlay(undefined=jinja2.ChainableUndefined)
         render = lambda no_scan: env.from_string(
@@ -182,7 +182,8 @@ class ZoneStatsFromExports(unittest.TestCase):
                 data._cache.clear()
                 return await insights.server_stats("sos3b", "2026-12-18..2026-12-24")
         s = asyncio.run(run())[0]["375"]
-        self.assertEqual((s["deads"], s["healed"], s["power"], s["players"], s["merits"]), (3, 7, 60_000_000, 1, 10))
+        self.assertEqual((s["deads"], s["healed"], s["power"], s["players"], s["merits"], s["traded"]),
+                         (3, 7, 60_000_000, 1, 10, 2))
 
 
 class ZoneChart(unittest.TestCase):

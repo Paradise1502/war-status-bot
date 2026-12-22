@@ -55,7 +55,7 @@
         <div class="foot"><span>{% if mh %}{{ mh[-1].heal_mana|dollars }} worth{% else %}Needs a merits export{% endif %}</span></div>{{ recent('heal_mana') }}</div>
       <div class="panel gain"><div class="label">Merits</div>
         <div class="value" {% if mh %}data-count{% endif %}>{% if mh %}{{ mh[-1].merits|fmt }}{% else %}–{% endif %}</div>
-        <div class="foot"><span>{% if mh %}{{ mh[-1].enemy|fmt }} from enemies{% endif %}</span></div>{{ recent('merits') }}</div>
+        <div class="foot"><span>{% if mh %}{{ mh[-1].traded|fmt }} traded{% endif %}</span></div>{{ recent('merits') }}</div>
       <div class="panel gain"><div class="label">T4/T5 deads this season</div>
         <div class="value" {% if mh %}data-count{% endif %}>{% if mh %}{{ mh[-1].deads|fmt }}{% else %}–{% endif %}</div>
         <div class="foot"><span>{% if info.dead_req %}Requirement {{ info.dead_req|fmt }}{% else %}Only tracks T4 and T5{% endif %}</span>

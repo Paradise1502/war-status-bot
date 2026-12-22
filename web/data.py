@@ -30,6 +30,11 @@ def t45_deads(get):
     return get("T4 Deaths") + get("T5 Deaths")
 
 
+def traded_merits(get):
+    """Total minus enemy merits, same as !toptraders."""
+    return max(0, get("Total Merits") - get("Enemy Merits"))
+
+
 def healing_mana(t5, t4):
     """Mana spent healing, same rates as !toprssheal."""
     return int(t5 * MANA_PER_T5 + t4 * MANA_PER_T4)
@@ -423,15 +428,15 @@ async def overview(season):
             headers, rows = lb.as_dicts(data)
             col = lambda *n: lb.find_col(headers, *n)
             c_hp = col("Historical Highest Power")
-            c_total, c_enemy = col("Total Merits"), col("Enemy Merits")
+            c_total = col("Total Merits")
             c_t5, c_t4 = col("T5 Healed"), col("T4 Healed")
-            total = enemy = t5 = t4 = players = deads = 0
+            total = traded = t5 = t4 = players = deads = 0
             for r in rows:
                 if lb.to_int(r.get(c_hp, 0)) < MIN_POWER:
                     continue
                 players += 1
                 total += lb.to_int(r.get(c_total, 0))
-                enemy += lb.to_int(r.get(c_enemy, 0))
+                traded += traded_merits(lambda c: lb.to_int(r.get(col(c), 0)))
                 t5 += lb.to_int(r.get(c_t5, 0))
                 t4 += lb.to_int(r.get(c_t4, 0))
                 deads += lb.to_int(r.get(col("T4 Deaths"), 0)) + lb.to_int(r.get(col("T5 Deaths"), 0))
@@ -443,7 +448,7 @@ async def overview(season):
                 drop_zero=True, **merits_args)
             top_merits, _ = lb.rank_table(data, "Total Merits", **merits_args)
             out["merits"] = {
-                "label": label, "players": players, "total": total, "enemy": enemy,
+                "label": label, "players": players, "total": total, "traded": traded,
                 "heal_mana": healing_mana(t5, t4), "top_heal": top_heal,
                 "deads": deads, "healed": t4 + t5, "top_merits": top_merits,
             }
@@ -463,8 +468,7 @@ SCAN_ROWS = [
 MERIT_ROWS = [
     # key, label, value spec (column name or callable)
     ("total", "Total merits", "Total Merits"),
-    ("enemy", "Enemy merits", "Enemy Merits"),
-    ("traded", "Traded merits", lambda get: max(0, get("Total Merits") - get("Enemy Merits"))),
+    ("traded", "Traded merits", traded_merits),
     ("infantry", "Infantry merits", "Infantry Only"),
     ("cavalry", "Cavalry merits", "Cavalry Only"),
     ("archer", "Archer merits", "Marksman Only"),
