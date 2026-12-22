@@ -75,8 +75,8 @@
   {% for f in r.fights if r %}
   <div class="panel lit mb" data-enter="3">
     <div class="versus-head">
-      {% for side, key, won in [(f.a, 'a', f.won_a), (f.b, 'b', f.won_b)] %}
-      <div class="side-name {{ 'us' if key == 'a' else 'them' }}">{{ side.tags|join(' · ') }}{% if f.winner == key %}<span class="result-badge">{{ 'Won' if r.finished else 'Leads' }}{% if f.margin is not none %} by {{ f.margin }}%{% endif %}</span>{% endif %}<small>{{ side.servers|map(attribute='id')|map('server')|join(', ') }} · {{ side.players }} players · {{ won }} of {{ result_stats }} categories</small></div>
+      {% for side, key in [(f.a, 'a'), (f.b, 'b')] %}
+      <div class="side-name {{ 'us' if key == 'a' else 'them' }}">{{ side.tags|join(' · ') }}{% if f.winner == key %}<span class="result-badge">{{ 'Won' if r.finished else 'Leads' }}{% if f.margin is not none %} by {{ f.margin }}%{% endif %}</span>{% endif %}<small>{{ side.servers|map(attribute='id')|map('server')|join(', ') }} · {{ side.players }} players</small></div>
       {% if key == 'a' %}<div class="vs-badge">VS</div>{% endif %}
       {% endfor %}
     </div>

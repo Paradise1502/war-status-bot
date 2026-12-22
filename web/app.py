@@ -565,8 +565,7 @@ async def zones_page(request: Request):
             label = " vs ".join(" · ".join(lb.SERVER_NAMES.get(s, s) for s in side) for side in (a, b))
             trend_charts.append((label, charts.with_phone(charts.duel_chart, t["merits"], width=560, label=f"Merits by day, {label}")))
     return page(request, "zones.html", user, "zones", zones=zones, zone=zone, detail=detail,
-                zone_index=zone_index, trend_charts=trend_charts,
-                result_stats=len(insights.RESULT_STATS), **ctx)
+                zone_index=zone_index, trend_charts=trend_charts, **ctx)
 
 
 @app.get("/matchups")
