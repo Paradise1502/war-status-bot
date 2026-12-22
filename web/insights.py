@@ -358,7 +358,7 @@ async def teams(season, window):
 # Zones: every alliance fights in every zone, with its own pairings and dates
 # ---------------------------------------------------------------------------
 
-SIDE_STATS = ["power", "deads", "healed", "mana", "merits", "traded", "heal_mana"]
+SIDE_STATS = ["power", "power_now", "deads", "healed", "mana", "merits", "traded", "heal_mana"]
 
 
 async def server_stats(season, window, merits_window=None):
@@ -375,6 +375,7 @@ async def server_stats(season, window, merits_window=None):
             _, prev = lb.as_dicts(win["prev"])
             col = lambda *n: lb.find_col(h, *n)
             c_id, c_srv, c_hp = col("lord_id"), col("home_server"), col("highest_power")
+            c_now = col("power")
             prev_map = {r.get(c_id, ""): r for r in prev}
             cols = {"mana": col("mana")}
             for r in latest:
@@ -386,6 +387,7 @@ async def server_stats(season, window, merits_window=None):
                 s = per_server.setdefault(srv, {k: 0 for k in SIDE_STATS} | {"players": 0})
                 s["players"] += 1
                 s["power"] += hp
+                s["power_now"] += lb.to_int(r.get(c_now, 0))
                 for k, c in cols.items():
                     if c:
                         s[k] += max(0, lb.to_int(r.get(c, 0)) - lb.to_int(base.get(c, 0)))
@@ -404,7 +406,7 @@ async def server_stats(season, window, merits_window=None):
             # Deads (T4+T5 only), healing, power and players come from the export:
             # every server has one, and scans can be days late. Healed = healed with resources (no free
             # heals), as Felix chose. Only mana gathered is scan-only.
-            x = {"deads": 0, "healed": 0, "power": 0, "players": 0}
+            x = {"deads": 0, "healed": 0, "power": 0, "power_now": 0, "players": 0}
             for r in rows:
                 hp = lb.to_int(r.get(c_hp, 0))
                 if hp < MIN_POWER:
@@ -416,6 +418,7 @@ async def server_stats(season, window, merits_window=None):
                 x["deads"] += get("T4 Deaths") + get("T5 Deaths")
                 x["healed"] += get("T4 Healed") + get("T5 Healed")
                 x["power"] += hp
+                x["power_now"] += get("Current Power")
                 x["players"] += 1
             s.update(x)
         return per_server, win, merits_label

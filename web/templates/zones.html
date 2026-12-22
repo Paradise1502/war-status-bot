@@ -2,17 +2,20 @@
 {% from "_macros.html" import season_select, top_list %}
 {% block title %}{{ zone.name if zone else 'Zones' }}{% endblock %}
 
-{% macro duel_rows(a, b, no_scan=false, mana_asof=none, power_first=false) %}
-  {% set rows = [('merits','Merits'),('traded','Traded merits'),('deads','T4/T5 deads'),('healed','Units healed (resources)'),('mana','Mana gathered'),('heal_mana','Mana used on healing'),('power','Highest power')] %}
-  {% for key, label in (rows[-1:] + rows[:-1] if power_first else rows) %}
-    {% set x = a[key] %}{% set y = b[key] %}{% set m = [x, y, 1]|max %}
+{# How far current power is below the highest #}
+{% macro down(r, short=false) %}{% if r.power and r.power_now %}<small class="down" title="{{ (r.power - r.power_now)|full }} below the highest">{% if not short %}{{ (r.power - r.power_now)|fmt }} down · {% endif %}{{ (100 - 100 * r.power_now / r.power)|round|int }}%{% if short %} down{% endif %}</small>{% endif %}{% endmacro %}
+
+{% macro duel_rows(a, b, no_scan=false, mana_asof=none, power_first=false, now_label='Current power') %}
+  {% set rows = [('merits','Merits'),('traded','Traded merits'),('deads','T4/T5 deads'),('healed','Units healed (resources)'),('mana','Mana gathered'),('heal_mana','Mana used on healing'),('power','Highest power'),('power_now',now_label)] %}
+  {% for key, label in (rows[-2:] + rows[:-2] if power_first else rows) if key != 'power_now' or (a.power_now and b.power_now) %}
+    {% set x = a[key] %}{% set y = b[key] %}{% set m = [a.power, b.power, 1]|max if key == 'power_now' else [x, y, 1]|max %}
     {% set blank = no_scan and key == 'mana' %}
     <div class="duel {% if loop.first %}first{% endif %}">
-      <span class="a {% if x > y %}lead{% endif %}" title="{{ 'Waiting for a newer scan' if blank else x|full }}">{{ '—' if blank else x|fmt }}</span>
+      <span class="a {% if x > y %}lead{% endif %}" title="{{ 'Waiting for a newer scan' if blank else x|full }}">{{ '—' if blank else x|fmt }}{% if key == 'power_now' %}{{ down(a) }}{% endif %}</span>
       <span class="track left"><i style="width: {{ (100 * x / m)|round(1) }}%"></i></span>
       <span class="label">{{ label }}{% if key == 'mana' and mana_asof %}<br><small class="faint">scan of {{ mana_asof.strftime('%d %b') }}</small>{% endif %}</span>
       <span class="track right"><i style="width: {{ (100 * y / m)|round(1) }}%"></i></span>
-      <span class="b {% if y > x %}lead{% endif %}" title="{{ 'Waiting for a newer scan' if blank else y|full }}">{{ '—' if blank else y|fmt }}</span>
+      <span class="b {% if y > x %}lead{% endif %}" title="{{ 'Waiting for a newer scan' if blank else y|full }}">{{ '—' if blank else y|fmt }}{% if key == 'power_now' %}{{ down(b) }}{% endif %}</span>
     </div>
   {% endfor %}
 {% endmacro %}
@@ -72,6 +75,7 @@
   </div>
   {% else %}
   {% set r = detail.result %}
+  {% set now_label = 'Power on ' ~ zone.end.strftime('%d %b') if zone.end and zone.end < today else 'Current power' %}
   {% for f in r.fights if r %}
   <div class="panel lit mb" data-enter="3">
     <div class="versus-head">
@@ -80,7 +84,7 @@
       {% if key == 'a' %}<div class="vs-badge">VS</div>{% endif %}
       {% endfor %}
     </div>
-    {{ duel_rows(f.a, f.b, detail.scan_missing, detail.mana_asof) }}
+    {{ duel_rows(f.a, f.b, detail.scan_missing, detail.mana_asof, now_label=now_label) }}
     <div class="fight-top">
       {% for top in [f.top_a, f.top_b] %}
       <div><h3>Top merits</h3>{% if top %}<ol class="result-top">{% for e in top %}<li><a href="/player/{{ e.lord_id }}?season={{ season }}">{{ e.name }}</a><b>{{ e.value|fmt }}</b></li>{% endfor %}</ol>{% else %}<p class="faint result-empty">No merits export yet</p>{% endif %}</div>
@@ -94,7 +98,7 @@
   <div class="panel mb" data-enter="3">
     <table class="wide">
       <thead><tr><th class="rank">#</th><th>Alliance</th><th class="num">Players</th><th class="num">Merits</th><th class="barcol" style="width:16%"><span class="sr-only">Share of the leader</span></th>
-        <th class="num">Traded merits</th><th class="num">T4/T5 deads</th><th class="num">Healed</th><th class="num">Mana{% if detail.mana_asof %}<br><small class="faint">scan {{ detail.mana_asof.strftime('%d %b') }}</small>{% endif %}</th><th class="num">Mana used</th><th class="num">Power</th></tr></thead>
+        <th class="num">Traded merits</th><th class="num">T4/T5 deads</th><th class="num">Healed</th><th class="num">Mana{% if detail.mana_asof %}<br><small class="faint">scan {{ detail.mana_asof.strftime('%d %b') }}</small>{% endif %}</th><th class="num">Mana used</th><th class="num">Highest power</th><th class="num">{{ now_label }}</th></tr></thead>
       <tbody>
       {% set ns = detail.scan_missing %}{% for r in detail.table %}{% set s = r.servers[0] %}{% set nx = s.has_export is defined and not s.has_export %}
         <tr {% if s.id == '375' %}class="home-row"{% endif %}>
@@ -104,7 +108,7 @@
           <td class="n big" data-label="Merits">{% if nx %}<span class="faint" style="font-size:12px">no export</span>{% else %}{{ r.merits|fmt }}{% endif %}</td>
           <td><div class="bar"><i style="width: {{ (100 * r.merits / top_m)|round(1) }}%"></i></div></td>
           <td class="n dim" data-label="Traded merits">{{ '—' if nx else r.traded|fmt }}</td><td class="n dim" data-label="T4/T5 deads">{{ '—' if nx else r.deads|fmt }}</td>
-          <td class="n dim" data-label="Healed">{{ '—' if nx else r.healed|fmt }}</td><td class="n dim" data-label="Mana">{{ '—' if ns else r.mana|fmt }}</td><td class="n dim" data-label="Mana used">{{ '—' if nx else r.heal_mana|fmt }}</td><td class="n dim" data-label="Power">{{ r.power|fmt }}</td>
+          <td class="n dim" data-label="Healed">{{ '—' if nx else r.healed|fmt }}</td><td class="n dim" data-label="Mana">{{ '—' if ns else r.mana|fmt }}</td><td class="n dim" data-label="Mana used">{{ '—' if nx else r.heal_mana|fmt }}</td><td class="n dim" data-label="Highest power">{{ r.power|fmt }}</td><td class="n dim" data-label="{{ now_label }}">{{ r.power_now|fmt if r.power_now else '—' }}{{ down(r, true) }}</td>
         </tr>
       {% endfor %}
       </tbody>
