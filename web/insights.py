@@ -597,7 +597,7 @@ async def _top_merits(servers, season, window, limit=5, value="Total Merits"):
     entries, _ = lb.rank_table(
         table, value, drop_zero=value != "Total Merits", id_col=ID_COLUMN_MERITS, name_col="Character Name",
         alliance_col="Tag", power_col="Historical Highest Power", server_col=None,
-        min_power=MIN_POWER, limit=limit, extra_cols={"server": "Server", "total": "Total Merits"})
+        min_power=MIN_POWER, limit=limit, extra_cols={"server": "Server"})
     return entries
 
 
@@ -614,10 +614,6 @@ def _filled_days(by_day, ours, theirs):
     return out
 
 
-# An export cell as a number, inside the database
-NUM_SQL = "COALESCE(NULLIF(regexp_replace({}, '[^0-9]', '', 'g'), '')::numeric, 0)"
-
-
 async def zone_trends(season, ours, theirs):
     """Day-by-day totals for both sides of a zone (players with 50M+ highest power).
 
@@ -628,12 +624,13 @@ async def zone_trends(season, ours, theirs):
         every = sides["ours"] + sides["theirs"]
         # Summed in the database: pulling every player row of every day over the
         # network made this the slowest part of the site.
+        num = "COALESCE(NULLIF(regexp_replace({}, '[^0-9]', '', 'g'), '')::numeric, 0)"
         async with db.pool().acquire() as conn:
             merit_rows = await conn.fetch(
                 f"""
                 SELECT season, scan_date, sum(COALESCE(merits, 0)) AS m
                 FROM scans WHERE season = ANY($1::text[])
-                  AND {NUM_SQL.format("data->>'Historical Highest Power'")} >= $2
+                  AND {num.format("data->>'Historical Highest Power'")} >= $2
                 GROUP BY season, scan_date
                 """, [merits_dataset(s, season) for s in every], MIN_POWER)
         by_day = {}
@@ -641,67 +638,6 @@ async def zone_trends(season, ours, theirs):
             by_day.setdefault(r["scan_date"], {})[r["season"].split("_s")[-1]] = int(r["m"] or 0)
         return {"merits": _filled_days(by_day, sides["ours"], sides["theirs"])}
     return await data.cached(("zone_trends", season, tuple(ours), tuple(theirs)), load)
-
-
-def _day_gains(by_day, server, start):
-    """[(day, gained)] for one server from {day: {server: season total}}. An incomplete export
-    counts as no gain, the next full one catches up. The first export only counts when it is
-    the season's first day, else it holds many days at once."""
-    out, last = [], None
-    for d in sorted(by_day):
-        total = by_day[d].get(server)
-        if total is None:
-            continue
-        if last is None:
-            if d == start:
-                out.append((d, total))
-            last = total
-            continue
-        out.append((d, max(0, total - last)))
-        last = max(last, total)
-    return out
-
-
-async def trading(season, server):
-    """Traded merits (total minus enemy) of one server or "all": per day, the top traders,
-    and every alliance side by side. Players with 50M+ highest power."""
-    async def load():
-        servers = data.season_servers(season)
-        num = lambda c: NUM_SQL.format(f"data->>'{c}'")
-        async with db.pool().acquire() as conn:
-            found = await conn.fetch(
-                f"""
-                SELECT season, scan_date, sum(greatest({num("Total Merits")} - {num("Enemy Merits")}, 0)) AS m
-                FROM scans WHERE season = ANY($1::text[]) AND {num("Historical Highest Power")} >= $2
-                  AND NOT lord_id = ANY($3::text[])
-                GROUP BY season, scan_date
-                """, [merits_dataset(s, season) for s in servers], MIN_POWER, [str(x) for x in await data.exclusions()])
-        by_day = {}
-        for r in found:
-            by_day.setdefault(r["scan_date"], {})[r["season"].split("_s")[-1]] = int(r["m"] or 0)
-        per_server, _, label = await server_stats(season, "season", "season")
-        start = data.season_cfg(season)["start"]
-        days, rows = {}, []
-        for s in servers:
-            gains = _day_gains(by_day, s, start)
-            side = _side(per_server, [s])
-            if not side["merits"]:
-                continue
-            rows.append({"id": s, "merits": side["merits"], "traded": side["traded"],
-                         "best": max(gains, key=lambda g: g[1], default=None)})
-            if server in ("all", s):
-                for d, gained in gains:
-                    days[d] = days.get(d, 0) + gained
-        rows.sort(key=lambda r: r["traded"], reverse=True)
-        picked = [r for r in rows if server in ("all", r["id"])]
-        traders = await _top_merits([r["id"] for r in picked], season, "season", limit=100_000,
-                                    value=data.traded_merits) if picked else []
-        traded = sum(r["traded"] for r in picked)
-        days = sorted(days.items())
-        return {"label": label, "rows": rows, "days": days, "traders": traders[:10], "traded": traded,
-                "merits": sum(r["merits"] for r in picked), "best": max(days, key=lambda g: g[1], default=None),
-                "top10": sum(e["value"] for e in traders[:10]) / traded * 100 if traded else 0, "count": len(traders)}
-    return await data.cached(("trading", season, server), load)
 
 
 TEAM_RANK_STATS = [("merits", "Merits"), ("traded", "Traded merits"),

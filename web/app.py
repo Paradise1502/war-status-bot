@@ -544,19 +544,6 @@ async def teams_page(request: Request):
     return page(request, "teams.html", user, "teams", info=info, **ctx)
 
 
-@app.get("/trading", response_class=HTMLResponse)
-async def trading_page(request: Request):
-    user = await need_user(request)
-    ctx = await season_context(request)
-    servers = data.season_servers(ctx["season"])
-    server = request.query_params.get("server")
-    if server != "all" and server not in servers:
-        server = data.season_cfg(ctx["season"])["home"]
-    info = await insights.trading(ctx["season"], server)
-    chart = charts.with_phone(charts.bar_chart, info["days"], width=1160, height=220, label="Traded merits per day")
-    return page(request, "trading.html", user, "trading", info=info, chart=chart, server=server, servers=servers, **ctx)
-
-
 @app.get("/zones", response_class=HTMLResponse)
 async def zones_page(request: Request):
     user = await need_user(request)
