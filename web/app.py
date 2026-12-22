@@ -11,6 +11,7 @@ own login sessions and login log.
 
 import asyncio
 import csv
+import hashlib
 import io
 import logging
 import re
@@ -97,6 +98,14 @@ class CachedStatic(StaticFiles):
 
 app.mount("/static", CachedStatic(directory=HERE / "static"), name="static")
 templates = Jinja2Templates(directory=HERE / "templates")
+
+
+def asset(name):
+    """Static file address that changes with the file's content, so browsers never mix a new page with an old stylesheet."""
+    return f"/static/{name}?v={hashlib.md5((HERE / 'static' / name).read_bytes()).hexdigest()[:8]}"
+
+
+templates.env.globals.update(css_url=asset("site.css"), js_url=asset("site.js"))
 
 
 # ---------------------------------------------------------------------------

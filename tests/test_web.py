@@ -7,8 +7,10 @@ Run from the repo root:  python -m unittest discover tests
 
 import asyncio
 import jinja2
+import tempfile
 import unittest
 from datetime import date
+from pathlib import Path
 from unittest import mock
 
 import db
@@ -192,6 +194,19 @@ class ZoneChart(unittest.TestCase):
         by_day = {d1: {"375": 10, "60": 20, "620": 5}, d2: {"375": 15, "60": 3}, d3: {"375": 18, "60": 30, "620": 9}}
         self.assertEqual(insights._filled_days(by_day, ["375"], ["60", "620"]),
                          [(d1, 10, 25), (d2, 15, 25), (d3, 18, 39)])
+
+
+class StaticFiles(unittest.TestCase):
+    def test_stylesheet_address_follows_its_content(self):
+        # Browsers keep static files for a day: a changed file needs a new address
+        with mock.patch.object(app, "HERE", Path(tempfile.mkdtemp())):
+            (app.HERE / "static").mkdir()
+            css = app.HERE / "static" / "site.css"
+            css.write_text("a{}")
+            first = app.asset("site.css")
+            self.assertEqual(first, app.asset("site.css"))
+            css.write_text("b{}")
+            self.assertNotEqual(first, app.asset("site.css"))
 
 
 class Dates(unittest.TestCase):
