@@ -455,6 +455,8 @@ async def zones_summary(season):
 
 async def zone_detail(season, zone):
     """One zone: its fights, every alliance in it, top players and day-by-day trends."""
+    if zone.get("upcoming"):
+        return await zone_preview(season, zone)
     per_server, win, merits_label = await server_stats(season, zone["window"], zone["merits_window"])
     out = {"error": win.get("error"), "label": win.get("label"), "merits_label": merits_label,
            "scan_missing": "error" in win,
@@ -489,6 +491,27 @@ async def zone_detail(season, zone):
         out["trends"].append({"merits": keep(t.get("merits", []), lag=1)})
     out["result"] = await zone_result(season, zone, per_server, out)
     return out
+
+
+async def zone_preview(season, zone):
+    """A zone that hasn't started: how both sides have done this season so far, and the last time they met."""
+    per_server, win, _ = await server_stats(season, "season", "season")
+    earlier = [z for z in data.season_zones(season) if z["start"] and not z["upcoming"]]
+    fights = []
+    for a, b in zone_pairings(season, zone):
+        fight = {"a": _side(per_server, a), "b": _side(per_server, b), "last": None,
+                 "top_a": await _top_merits(a, season, "season", limit=3),
+                 "top_b": await _top_merits(b, season, "season", limit=3)}
+        for z in reversed(earlier):
+            if {frozenset(a), frozenset(b)} in [{frozenset(x), frozenset(y)} for x, y in z["fights"]]:
+                then, _, _ = await server_stats(season, z["window"], z["merits_window"])
+                fight["last"] = {"name": z["name"], "label": z["label"], "index": z["index"],
+                                 "a": _side(then, a)["merits"], "b": _side(then, b)["merits"]}
+                break
+        fights.append(fight)
+    return {"preview": True, "fights": fights, "table": [], "trends": [], "result": None,
+            "scan_missing": "error" in win,
+            "mana_asof": date.fromisoformat(win["latest_title"]) if "error" not in win else None}
 
 
 # Categories a side can win in a zone result (deads, power and traded merits aren't "won").

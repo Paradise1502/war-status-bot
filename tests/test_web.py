@@ -188,6 +188,24 @@ class ZoneStatsFromExports(unittest.TestCase):
                          (3, 7, 60_000_000, 1, 10, 2))
 
 
+class ZonePreview(unittest.TestCase):
+    def test_upcoming_zone_shows_the_season_and_the_last_meeting(self):
+        us, them = ["375", "345"], ["269", "283"]
+        zone = lambda i, name, upcoming, fights: {"index": i, "name": name, "label": name, "start": date(2026, 12, 16),
+                                                  "upcoming": upcoming, "fights": fights, "window": name, "merits_window": name}
+        zones = [zone(0, "Statue", False, [(them, us)]), zone(1, "Zone 2", False, [(us, ["60", "620"])]),
+                 zone(2, "Zone 3", True, [(us, them)])]
+        async def stats(season, window, merits_window=None):
+            per = {"season": {"375": {"merits": 9, "players": 1}}, "Statue": {"375": {"merits": 2}, "269": {"merits": 5}}}
+            return per[window], {"error": "no scan"}, None
+        with mock.patch.object(data, "season_zones", lambda s: zones), \
+             mock.patch.object(insights, "server_stats", stats), \
+             mock.patch.object(insights, "_top_merits", mock.AsyncMock(return_value=[])):
+            fight = asyncio.run(insights.zone_detail("sos3b", zones[2]))["fights"][0]
+        self.assertEqual((fight["a"]["merits"], fight["b"]["merits"]), (9, 0))
+        self.assertEqual((fight["last"]["name"], fight["last"]["a"], fight["last"]["b"]), ("Statue", 2, 5))
+
+
 class ZoneChart(unittest.TestCase):
     def test_a_late_or_incomplete_export_is_not_a_drop(self):
         d1, d2, d3 = date(2026, 12, 18), date(2026, 12, 19), date(2026, 12, 20)

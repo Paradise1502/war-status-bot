@@ -2,8 +2,9 @@
 {% from "_macros.html" import season_select, top_list %}
 {% block title %}{{ zone.name if zone else 'Zones' }}{% endblock %}
 
-{% macro duel_rows(a, b, no_scan=false, mana_asof=none) %}
-  {% for key, label in [('merits','Merits'),('traded','Traded merits'),('deads','T4/T5 deads'),('healed','Units healed (resources)'),('mana','Mana gathered'),('heal_mana','Mana used on healing'),('power','Highest power')] %}
+{% macro duel_rows(a, b, no_scan=false, mana_asof=none, power_first=false) %}
+  {% set rows = [('merits','Merits'),('traded','Traded merits'),('deads','T4/T5 deads'),('healed','Units healed (resources)'),('mana','Mana gathered'),('heal_mana','Mana used on healing'),('power','Highest power')] %}
+  {% for key, label in (rows[-1:] + rows[:-1] if power_first else rows) %}
     {% set x = a[key] %}{% set y = b[key] %}{% set m = [x, y, 1]|max %}
     {% set blank = no_scan and key == 'mana' %}
     <div class="duel {% if loop.first %}first{% endif %}">
@@ -40,10 +41,30 @@
 <div class="notice" data-enter="2">The zones for this season aren't set up yet. Tell Claude which alliances fight each other in each zone, and the dates of each zone.</div>
 {% else %}
   {% if not zone.start %}<div class="notice" data-enter="2">The dates of {{ zone.name }} aren't set yet, so this page shows the whole season so far.</div>
-  {% elif zone.upcoming %}<div class="notice" data-enter="2">{{ zone.name }} {{ 'is on' if zone.event else 'starts on' }} {{ zone.start.strftime('%d %b') }}. The numbers fill in {{ 'the morning after' if zone.event else 'once it has started' }}.</div>{% endif %}
+  {% elif zone.upcoming %}<div class="notice" data-enter="2">{{ zone.name }} {{ 'is on' if zone.event else 'starts on' }} {{ zone.start.strftime('%d %b') }}. Until then this page shows how both sides have done this season so far.</div>{% endif %}
   {% if detail.error and not zone.upcoming %}<div class="notice" data-enter="2">{{ detail.error|nice_dates }}</div>{% endif %}
 
-  {% if not detail.table %}
+  {% if detail.preview %}
+  {% for f in detail.fights %}
+  <div class="panel lit mb" data-enter="3">
+    <div class="versus-head">
+      {% for side, key in [(f.a, 'a'), (f.b, 'b')] %}
+      <div class="side-name {{ 'us' if key == 'a' else 'them' }}">{{ side.tags|join(' · ') }}<small>{{ side.servers|map(attribute='id')|map('server')|join(', ') }} · {{ side.players }} players</small></div>
+      {% if key == 'a' %}<div class="vs-badge">VS</div>{% endif %}
+      {% endfor %}
+    </div>
+    {{ duel_rows(f.a, f.b, detail.scan_missing, detail.mana_asof, true) }}
+    <div class="fight-top">
+      {% for top in [f.top_a, f.top_b] %}
+      <div><h3>Top merits this season</h3>{% if top %}<ol class="result-top">{% for e in top %}<li><a href="/player/{{ e.lord_id }}?season={{ season }}">{{ e.name }}</a><b>{{ e.value|fmt }}</b></li>{% endfor %}</ol>{% else %}<p class="faint result-empty">No merits export yet</p>{% endif %}</div>
+      {% endfor %}
+    </div>
+    {% if f.last and (f.last.a or f.last.b) %}
+    <p class="last-met">They last met in the <a href="?season={{ season }}&zone={{ f.last.index }}">{{ f.last.name }}</a> ({{ f.last.label }}): {% if f.last.a == f.last.b %}even on merits{% else %}<b>{{ (f.a if f.last.a > f.last.b else f.b).tags|join(' · ') }}</b> had more merits{% endif %}, {{ f.last.a|fmt }} to {{ f.last.b|fmt }}.</p>
+    {% endif %}
+  </div>
+  {% endfor %}
+  {% elif not detail.table %}
   <div class="panel mb" data-enter="3">
     {% for f in detail.fights %}
     <div class="versus-head"><div class="side-name us">{{ f.a.tags|join(' · ') }}</div><div class="vs-badge">VS</div><div class="side-name them">{{ f.b.tags|join(' · ') }}</div></div>

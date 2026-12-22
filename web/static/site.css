@@ -601,6 +601,9 @@ body.loading main { opacity: .55; transition: opacity .2s; pointer-events: none;
 .side-name.them .result-badge { background: var(--enemy); }
 .duel.first .a, .duel.first .b { font-size: 28px; }
 .duel.first .track { height: 14px; }
+.last-met { margin: 20px 0 0; padding-top: 16px; border-top: 1px solid var(--line); text-align: center; color: var(--muted); font-size: 13px; }
+.last-met a { color: var(--gold); }
+.last-met b { color: var(--text); font-weight: 600; }
 .fight-top { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 178px; margin-top: 16px; }
 
 /* Overview: the zone being fought right now */
