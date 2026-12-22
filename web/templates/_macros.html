@@ -56,12 +56,12 @@
 {% endmacro %}
 
 
-{% macro rank_cell(i) %}<td class="rank">{% if i <= 3 %}<span class="medal m{{ i }}">{{ i }}</span>{% else %}{{ i }}{% endif %}</td>{% endmacro %}
+{% macro rank_cell(i, medals=True) %}<td class="rank">{% if medals and i <= 3 %}<span class="medal m{{ i }}">{{ i }}</span>{% else %}{{ i }}{% endif %}</td>{% endmacro %}
 
 {# The alliance tag as the game shows it, [NVR!], in the player's server colour #}
 {% macro ingame_tag(e) -%}
 {%- set t = e.alliance or (e.server|server).split(' ')[0] if (e.alliance or e.server) else '' -%}
-{%- if t %}<span class="itag" style="--c: {{ (e.server or '')|server_color }}">[{{ t }}]</span> {% endif -%}
+{%- if t and t != '-' %}<span class="itag" style="--c: {{ (e.server or '')|server_color }}">[{{ t }}]</span> {% endif -%}
 {%- endmacro %}
 
 {% macro player_cell(e, season, me_id=None) %}
@@ -75,10 +75,10 @@
 {%- if me_id and e.lord_id|string == me_id %}me-row{% elif mark_home and e.server|string == mark_home %}home-row{% endif -%}
 {%- endmacro %}
 
-{% macro top_list(entries, season, empty) %}
+{% macro top_list(entries, season, empty, medals=True) %}
 {% if entries %}
 <table><tbody>
-  {% for e in entries %}<tr>{{ rank_cell(loop.index) }}{{ player_cell(e, season) }}<td class="n" title="{{ e.value|full }}">{{ e.value|fmt }}</td></tr>{% endfor %}
+  {% for e in entries %}<tr>{{ rank_cell(loop.index, medals) }}{{ player_cell(e, season) }}<td class="n" title="{{ e.value|full }}">{{ e.value|fmt }}</td></tr>{% endfor %}
 </tbody></table>
 {% else %}<p class="muted">{{ empty }}</p>{% endif %}
 {% endmacro %}

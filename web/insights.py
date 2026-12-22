@@ -9,7 +9,7 @@ import lb
 from datetime import date, timedelta
 
 from season_config import (
-    DEAD_REQUIREMENTS, ID_COLUMN_MERITS, SEASON_CONFIG, TEAM_ROSTER, merits_dataset,
+    DEAD_REQUIREMENTS, ID_COLUMN_MERITS, SEASON_CONFIG, TEAM_ROSTER, merits_dataset, zone_pairings,
 )
 from web import boards, data
 
@@ -275,8 +275,6 @@ async def compare(season, a, b):
 
     out["daily"] = []
     for key, label, src, hkey in COMPARE_ROWS:
-        if key == "enemy":      # follows merits closely; six charts fill the grid evenly
-            continue
         out["daily"].append((label, _daily(pa[src], hkey), _daily(pb[src], hkey)))
     return out
 
@@ -447,7 +445,11 @@ async def zones_summary(season):
         per_server, win, _ = await server_stats(season, z["window"], z["merits_window"])
         fights = [{"a": _side(per_server, a), "b": _side(per_server, b)} for a, b in z["fights"]]
         everyone = _zone_table(per_server, z["servers"])
-        out.append({**z, "fights_stats": fights, "table": everyone, "error": win.get("error")})
+        # On the day one zone ends and the next begins, only the one with numbers goes on top
+        live = bool(z["start"] and z["end"] and z["start"] <= date.today() <= z["end"]
+                    and any(r["merits"] for r in everyone))
+        front = [{"a": _side(per_server, a), "b": _side(per_server, b)} for a, b in zone_pairings(season, z)] if live else []
+        out.append({**z, "fights_stats": fights, "front": front, "table": everyone, "error": win.get("error")})
     return out
 
 
@@ -501,10 +503,7 @@ async def zone_result(season, zone, per_server, detail):
     """
     if zone.get("upcoming") or not detail.get("table"):
         return None
-    pairs = zone["fights"]
-    if not pairs:
-        camps = SEASON_CONFIG.get(season, {}).get("camps")
-        pairs = [camps] if camps else []
+    pairs = zone_pairings(season, zone)
     fights = []
     for a_servers, b_servers in pairs:
         a, b = _side(per_server, a_servers), _side(per_server, b_servers)
@@ -580,6 +579,18 @@ async def _top_merits(servers, season, window, limit=5, value="Total Merits"):
 
 
 
+def _filled_days(by_day, ours, theirs):
+    """[(day, ours, theirs)] from {day: {server: season total}}. A server without an
+    export that day, or with an incomplete one, keeps its last number: season totals
+    only go up, so a drop is always a gap in the data."""
+    last, out = {}, []
+    for d in sorted(by_day):
+        for server, total in by_day[d].items():
+            last[server] = max(total, last.get(server, 0))
+        out.append((d, sum(last.get(s, 0) for s in ours), sum(last.get(s, 0) for s in theirs)))
+    return out
+
+
 async def zone_trends(season, ours, theirs):
     """Day-by-day totals for both sides of a zone (players with 50M+ highest power).
 
@@ -599,16 +610,10 @@ async def zone_trends(season, ours, theirs):
                   AND {num.format("data->>'Historical Highest Power'")} >= $2
                 GROUP BY season, scan_date
                 """, [merits_dataset(s, season) for s in every], MIN_POWER)
-        merits = {}
+        by_day = {}
         for r in merit_rows:
-            server = r["season"].split("_s")[-1]
-            side = "ours" if server in sides["ours"] else "theirs"
-            day = merits.setdefault(r["scan_date"], {"ours": 0, "theirs": 0})
-            day[side] += int(r["m"] or 0)
-        out = {}
-        if merits:
-            out["merits"] = [(d, merits[d]["ours"], merits[d]["theirs"]) for d in sorted(merits)]
-        return out
+            by_day.setdefault(r["scan_date"], {})[r["season"].split("_s")[-1]] = int(r["m"] or 0)
+        return {"merits": _filled_days(by_day, sides["ours"], sides["theirs"])}
     return await data.cached(("zone_trends", season, tuple(ours), tuple(theirs)), load)
 
 

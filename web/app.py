@@ -13,6 +13,7 @@ import asyncio
 import csv
 import io
 import logging
+import re
 import time
 from contextlib import asynccontextmanager
 from datetime import date
@@ -108,6 +109,11 @@ def fmt(n):
     return lb.fmt(int(n))
 
 
+def nice_dates(text):
+    """'2026-12-20' -> '20 Dec' anywhere in a label."""
+    return re.sub(r"\d{4}-\d\d-\d\d", lambda m: f"{date.fromisoformat(m[0]):%d %b}", str(text or ""))
+
+
 def full(n):
     return "–" if n is None else f"{int(n):,}"
 
@@ -153,7 +159,7 @@ def server_color(server):
     return f"#{mix(r, tr):02x}{mix(g, tg):02x}{mix(b, tb):02x}"
 
 
-templates.env.filters.update(fmt=fmt, full=full, signed=signed, ago=ago, recent=recent,
+templates.env.filters.update(fmt=fmt, full=full, nice_dates=nice_dates, signed=signed, ago=ago, recent=recent,
                              server_color=server_color,
                              dollars=lambda n: f"${data.mana_dollars(n or 0):,}",
                              server=lambda s: lb.server_label(str(s)) if s else "")
@@ -373,7 +379,7 @@ async def overview_page(request: Request):
     zones = await insights.zones_summary(ctx["season"])
     moves = await data.movers(ctx["season"])
     return page(request, "overview.html", user, "overview", info=info, zones=zones, moves=moves,
-                day=day, total_days=total_days, **ctx)
+                day=day, total_days=total_days, today=today, **ctx)
 
 
 @app.get("/leaderboards", response_class=HTMLResponse)
@@ -465,22 +471,17 @@ async def player_page(request: Request, lord_id: str):
     chart_list, extras = [], None
     if info.get("found"):
         hist, mh = info["scan_history"], info["merits_history"]
-        # Power is a level, so it stays a line; everything else is what was gained each
+        # Power is a level, so it is a line; everything else is what was gained each
         # day, so quiet days and big fight days stand out. The best day is lit.
-        chart_list.append(("Highest power", "line", charts.with_phone(
-            charts.line_chart, [(r["date"], r["power"]) for r in hist], label="Highest power", width=750), True))
-        chart_list.append(("Mana gathered per day", "bars", charts.bar_chart(
-            insights._daily(hist, "mana"), label="Mana gathered per day"), False))
-        for key, label, h in (("deads", "T4/T5 deads", mh), ("healed", "Units healed (resources)", mh)):
-            chart_list.append((f"{label} per day", "bars", charts.bar_chart(
-                insights._daily(h, key), label=f"{label} per day"), False))
-        merit_days = insights._daily(mh, "merits")
-        if mh and not merit_days:
-            merit_days = [(mh[0]["date"], mh[0]["merits"])]
-        chart_list.append(("Merits per day", "bars", charts.with_phone(
-            charts.bar_chart, merit_days, label="Merits per day", width=750), True))
-        chart_list.append(("Mana used per day", "bars", charts.bar_chart(
-            insights._daily(mh, "heal_mana"), label="Mana used per day"), False))
+        for key, label, h in (("merits", "Merits", mh), ("deads", "T4/T5 deads", mh),
+                              ("heal_mana", "Mana used", mh), ("healed", "Units healed (resources)", mh),
+                              ("mana", "Mana gathered", hist)):
+            days = insights._daily(h, key)
+            if key == "merits" and mh and not days:
+                days = [(mh[0]["date"], mh[0]["merits"])]
+            chart_list.append((f"{label} per day", charts.bar_chart(days, label=f"{label} per day")))
+        chart_list.append(("Highest power", charts.line_chart(
+            [(r["date"], r["power"]) for r in hist], label="Highest power")))
         extras = await insights.player_extras(ctx["season"], lord_id, info)
     linked = await auth.linked_lord_id(user["user_id"])
     elsewhere = []

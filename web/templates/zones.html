@@ -6,7 +6,7 @@
   {% for key, label in [('merits','Merits'),('enemy','Enemy merits'),('deads','T4/T5 deads'),('healed','Units healed (resources)'),('mana','Mana gathered'),('heal_mana','Mana used on healing'),('power','Highest power')] %}
     {% set x = a[key] %}{% set y = b[key] %}{% set m = [x, y, 1]|max %}
     {% set blank = no_scan and key == 'mana' %}
-    <div class="duel">
+    <div class="duel {% if loop.first %}first{% endif %}">
       <span class="a {% if x > y %}lead{% endif %}" title="{{ 'Waiting for a newer scan' if blank else x|full }}">{{ '—' if blank else x|fmt }}</span>
       <span class="track left"><i style="width: {{ (100 * x / m)|round(1) }}%"></i></span>
       <span class="label">{{ label }}{% if key == 'mana' and mana_asof %}<br><small class="faint">scan of {{ mana_asof.strftime('%d %b') }}</small>{% endif %}</span>
@@ -31,6 +31,7 @@
       {% for z in zones %}<a href="?season={{ season }}&zone={{ z.index }}" data-prefetch {% if z.index == zone_index %}aria-current="true"{% endif %}>{{ z.name }}</a>{% endfor %}
     </nav>
     {% endif %}
+    {% if detail and detail.result and detail.result.fights %}<button class="btn ghost" type="button" data-copy="{{ detail.result.text }}">Copy for Discord</button>{% endif %}
     <form class="filters" method="get" data-live>{{ season_select(seasons, season) }}<input type="hidden" name="zone" value="{{ zone_index }}"></form>
   </div>
 </section>
@@ -40,7 +41,7 @@
 {% else %}
   {% if not zone.start %}<div class="notice" data-enter="2">The dates of {{ zone.name }} aren't set yet, so this page shows the whole season so far.</div>
   {% elif zone.upcoming %}<div class="notice" data-enter="2">{{ zone.name }} {{ 'is on' if zone.event else 'starts on' }} {{ zone.start.strftime('%d %b') }}. The numbers fill in {{ 'the morning after' if zone.event else 'once it has started' }}.</div>{% endif %}
-  {% if detail.error and not zone.upcoming %}<div class="notice" data-enter="2">{{ detail.error }}</div>{% endif %}
+  {% if detail.error and not zone.upcoming %}<div class="notice" data-enter="2">{{ detail.error|nice_dates }}</div>{% endif %}
 
   {% if not detail.table %}
   <div class="panel mb" data-enter="3">
@@ -50,35 +51,20 @@
   </div>
   {% else %}
   {% set r = detail.result %}
-  {% if r and r.fights %}
-  <section class="panel lit mb result-card" data-enter="3">
-    <div class="panel-head">
-      <h2>{{ zone.name }} {{ 'result' if r.finished else 'so far' }}</h2>
-      <button class="btn ghost" type="button" data-copy="{{ r.text }}">Copy for Discord</button>
-    </div>
-    {% for f in r.fights %}
-    <div class="result-fight">
-      {% for side, key, top, won in [(f.a, 'a', f.top_a, f.won_a), (f.b, 'b', f.top_b, f.won_b)] %}
-      <div class="result-side {{ 'us' if key == 'a' else 'them' }} {% if f.winner == key %}winner{% endif %}">
-        <div class="result-name">{{ side.tags|join(' · ') }}{% if f.winner == key %}<span class="result-badge">{{ 'Won' if r.finished else 'Leads' }}</span>{% endif %}</div>
-        <div class="result-score" title="{{ side[f.key]|full }}">{{ side[f.key]|fmt }}<small>{{ f.key }}</small></div>
-        <div class="result-meta">{{ won }} of {{ result_stats }} categories{% if f.winner == key and f.margin is not none %} · +{{ f.margin }}%{% endif %}</div>
-        {% if top %}<ol class="result-top">{% for e in top %}<li><a href="/player/{{ e.lord_id }}?season={{ season }}">{{ e.name }}</a><b>{{ e.value|fmt }}</b></li>{% endfor %}</ol>{% else %}<p class="faint result-empty">No merits export yet</p>{% endif %}
-      </div>
+  {% for f in r.fights if r %}
+  <div class="panel lit mb" data-enter="3">
+    <div class="versus-head">
+      {% for side, key, won in [(f.a, 'a', f.won_a), (f.b, 'b', f.won_b)] %}
+      <div class="side-name {{ 'us' if key == 'a' else 'them' }}">{{ side.tags|join(' · ') }}{% if f.winner == key %}<span class="result-badge">{{ 'Won' if r.finished else 'Leads' }}{% if f.margin is not none %} by {{ f.margin }}%{% endif %}</span>{% endif %}<small>{{ side.servers|map(attribute='id')|map('server')|join(', ') }} · {{ side.players }} players · {{ won }} of {{ result_stats }} categories</small></div>
       {% if key == 'a' %}<div class="vs-badge">VS</div>{% endif %}
       {% endfor %}
     </div>
-    {% endfor %}
-  </section>
-  {% endif %}
-  {% for f in detail.fights %}
-  <div class="panel lit mb" data-enter="3">
-    <div class="versus-head">
-      <div class="side-name us">{{ f.a.tags|join(' · ') }}<small>{{ f.a.servers|map(attribute='id')|map('server')|join(', ') }} · {{ f.a.players }} players</small></div>
-      <div class="vs-badge">VS</div>
-      <div class="side-name them">{{ f.b.tags|join(' · ') }}<small>{{ f.b.servers|map(attribute='id')|map('server')|join(', ') }} · {{ f.b.players }} players</small></div>
-    </div>
     {{ duel_rows(f.a, f.b, detail.scan_missing, detail.mana_asof) }}
+    <div class="fight-top">
+      {% for top in [f.top_a, f.top_b] %}
+      <div><h3>Top merits</h3>{% if top %}<ol class="result-top">{% for e in top %}<li><a href="/player/{{ e.lord_id }}?season={{ season }}">{{ e.name }}</a><b>{{ e.value|fmt }}</b></li>{% endfor %}</ol>{% else %}<p class="faint result-empty">No merits export yet</p>{% endif %}</div>
+      {% endfor %}
+    </div>
   </div>
   {% endfor %}
 
@@ -89,15 +75,15 @@
       <thead><tr><th class="rank">#</th><th>Alliance</th><th class="num">Players</th><th class="num">Merits</th><th class="barcol" style="width:16%"><span class="sr-only">Share of the leader</span></th>
         <th class="num">Enemy merits</th><th class="num">T4/T5 deads</th><th class="num">Healed</th><th class="num">Mana{% if detail.mana_asof %}<br><small class="faint">scan {{ detail.mana_asof.strftime('%d %b') }}</small>{% endif %}</th><th class="num">Mana used</th><th class="num">Power</th></tr></thead>
       <tbody>
-      {% set ns = detail.scan_missing %}{% for r in detail.table %}{% set s = r.servers[0] %}
+      {% set ns = detail.scan_missing %}{% for r in detail.table %}{% set s = r.servers[0] %}{% set nx = s.has_export is defined and not s.has_export %}
         <tr {% if s.id == '375' %}class="home-row"{% endif %}>
           <td class="rank">{% if loop.index <= 3 %}<span class="medal m{{ loop.index }}">{{ loop.index }}</span>{% else %}{{ loop.index }}{% endif %}</td>
           <td><div class="who-cell"><span class="itag" style="--c: {{ s.id|server_color }}">[{{ s.tag }}]</span><span class="faint">{{ s.id|server }}</span></div></td>
           <td class="n dim" data-label="Players">{{ r.players }}</td>
-          <td class="n big" data-label="Merits">{% if s.has_export is defined and not s.has_export %}<span class="faint" style="font-size:12px">no export</span>{% else %}{{ r.merits|fmt }}{% endif %}</td>
+          <td class="n big" data-label="Merits">{% if nx %}<span class="faint" style="font-size:12px">no export</span>{% else %}{{ r.merits|fmt }}{% endif %}</td>
           <td><div class="bar"><i style="width: {{ (100 * r.merits / top_m)|round(1) }}%"></i></div></td>
-          <td class="n dim" data-label="Enemy merits">{{ r.enemy|fmt }}</td><td class="n dim" data-label="T4/T5 deads">{{ r.deads|fmt }}</td>
-          <td class="n dim" data-label="Healed">{{ r.healed|fmt }}</td><td class="n dim" data-label="Mana">{{ '—' if ns else r.mana|fmt }}</td><td class="n dim" data-label="Mana used">{{ r.heal_mana|fmt }}</td><td class="n dim" data-label="Power">{{ r.power|fmt }}</td>
+          <td class="n dim" data-label="Enemy merits">{{ '—' if nx else r.enemy|fmt }}</td><td class="n dim" data-label="T4/T5 deads">{{ '—' if nx else r.deads|fmt }}</td>
+          <td class="n dim" data-label="Healed">{{ '—' if nx else r.healed|fmt }}</td><td class="n dim" data-label="Mana">{{ '—' if ns else r.mana|fmt }}</td><td class="n dim" data-label="Mana used">{{ '—' if nx else r.heal_mana|fmt }}</td><td class="n dim" data-label="Power">{{ r.power|fmt }}</td>
         </tr>
       {% endfor %}
       </tbody>

@@ -20,16 +20,32 @@
 <div class="notice" data-enter="2">No data for {{ cfg.label }} yet. {{ info.scan_error }} The site fills in by itself once the daily scan and the merits export arrive. Older seasons are in the season picker.</div>
 {% endif %}
 
+{% for z in zones if z.front %}
+<a class="panel lit front mb" href="/zones?season={{ season }}&zone={{ z.index }}" data-enter="2">
+  <div class="front-head"><span class="badge-live">Now</span><h2>{{ z.name }}</h2><span class="faint">Day {{ (today - z.start).days + 1 }} of {{ (z.end - z.start).days + 1 }}, ends {{ z.end.strftime('%d %b') }}</span><span class="more">Open zone</span></div>
+  <div class="front-fights">
+    {% for f in z.front %}{% set a = f.a.merits %}{% set b = f.b.merits %}{% set t = [a + b, 1]|max %}
+    <div class="front-fight">
+      <span class="side-name us">{{ f.a.tags|join(' · ') }}</span><span class="side-name them">{{ f.b.tags|join(' · ') }}</span>
+      <b class="{% if a >= b and a %}lead{% endif %}" title="{{ a|full }}">{{ a|fmt }}</b><b class="{% if b > a %}lead{% endif %}" title="{{ b|full }}">{{ b|fmt }}</b>
+      <span class="split"><i class="us" style="width: {{ (100 * a / t)|round(1) if a + b else 50 }}%"></i><i class="them" style="width: {{ (100 * b / t)|round(1) if a + b else 50 }}%"></i></span>
+      <small>{% if a == b %}Even on merits{% else %}{{ (f.a if a > b else f.b).tags|join(' · ') }} lead on merits{% if [a, b]|min %} by {{ (100 * (a - b)|abs / [a, b]|min)|round|int }}%{% endif %}{% endif %}</small>
+    </div>
+    {% endfor %}
+  </div>
+</a>
+{% endfor %}
+
 <div class="grid cols-2 mb" data-enter="2">
   <div class="panel lit stat hero-stat">
     <div class="label">{{ icon('mana') }}Mana gathered</div>
     <div class="value" {% if sc %}data-count title="{{ sc.sums.mana|full }}"{% endif %}>{{ sc.sums.mana|fmt if sc else '–' }}</div>
-    <div class="sub">{% if sc %}<b>{{ sc.sums.mana|dollars }}</b> worth · {{ sc.players }} players · scans {{ sc.from }} to {{ sc.to }}{% else %}Needs two daily scans{% endif %}</div>
+    <div class="sub">{% if sc %}<b>{{ sc.sums.mana|dollars }}</b> worth · {{ sc.players }} players · scans {{ (sc.from ~ ' to ' ~ sc.to)|nice_dates }}{% else %}Needs two daily scans{% endif %}</div>
   </div>
   <div class="panel lit stat hero-stat ember">
     <div class="label">{{ icon('heal') }}Mana used on healing</div>
     <div class="value" {% if me %}data-count title="{{ me.heal_mana|full }}"{% endif %}>{{ me.heal_mana|fmt if me else '–' }}</div>
-    <div class="sub">{% if me %}<b>{{ me.heal_mana|dollars }}</b> worth · {{ me.label }}{% else %}Needs a merits export{% endif %}</div>
+    <div class="sub">{% if me %}<b>{{ me.heal_mana|dollars }}</b> worth · {{ me.label|nice_dates }}{% else %}Needs a merits export{% endif %}</div>
   </div>
 </div>
 <div class="grid cols-3 mb" data-enter="3">
@@ -42,11 +58,12 @@
     <div class="value" {% if me %}data-count title="{{ me.healed|full }}"{% endif %}>{{ me.healed|fmt if me else '–' }}</div><div class="sub">T4 + T5, free healing not included</div></div>
 </div>
 
-{% if zones %}
-<div class="section-title" data-enter="3"><h2>The zones</h2><a class="more" href="/zones?season={{ season }}">All zones</a></div>
-<div class="grid zone-grid cols-{{ [zones|length, 4]|min }} mb" data-enter="3">
-  {% for z in zones %}
-  <a class="panel zone-card" href="/zones?season={{ season }}&zone={{ z.index }}">
+{% set cards = zones|rejectattr('front')|list %}
+{% if cards %}
+<div class="section-title" data-enter="3"><h2>{{ 'Other zones' if cards|length < zones|length else 'The zones' }}</h2><a class="more" href="/zones?season={{ season }}">All zones</a></div>
+<div class="grid zone-grid cols-{{ [cards|length, 4]|min }} mb" data-enter="3">
+  {% for z in cards %}
+  <a class="panel zone-card {% if z.upcoming %}soon{% endif %}" href="/zones?season={{ season }}&zone={{ z.index }}">
     <div class="zname">{{ z.name }}</div>
     <div class="faint" style="font-size:12px;margin:2px 0 12px">{{ z.label if z.start else 'Dates not set' }}{% if z.upcoming %} · starts soon{% endif %}</div>
     {% if z.upcoming %}
@@ -77,7 +94,7 @@
     <li><a href="/player/{{ e.lord_id }}?season={{ season }}">{{ e.name }}</a><span class="v" title="{{ e.value|full }}">+{{ e.value|fmt }}</span></li>
   {% endfor %}</ul>{% else %}<p class="faint">{{ empty }}</p>{% endif %}
 {% endmacro %}
-<div class="section-title" data-enter="3"><h2>Biggest movers</h2><span class="faint">{% if moves.scan %}Scans {{ moves.scan.label }}{% endif %}{% if moves.merits %} · {{ moves.merits.label }}{% endif %}</span></div>
+<div class="section-title" data-enter="3"><h2>Biggest movers</h2><span class="faint">{% if moves.scan %}Scans {{ moves.scan.label|nice_dates }}{% endif %}{% if moves.merits %} · {{ moves.merits.label|nice_dates }}{% endif %}</span></div>
 <div class="panel movers mb" data-enter="3">
   <div class="grid cols-4">
     <div><h3>Merits</h3>{{ mover_list(moves.merits.top if moves.merits else [], moves.merits_error) }}</div>

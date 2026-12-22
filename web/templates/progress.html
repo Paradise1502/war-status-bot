@@ -75,13 +75,13 @@
       {% if p.found %}<a class="btn ghost" style="margin-top:18px;width:100%" href="/player/{{ p.id }}?season={{ season }}">Full player page</a>{% endif %}
     </div>
     <div>
-      <div class="section-title"><h2>Scans</h2><span class="faint">{{ result.scan_label or result.scan_error or '' }}</span></div>
+      <div class="section-title"><h2>Scans</h2><span class="faint">{{ (result.scan_label or result.scan_error or '')|nice_dates }}</span></div>
       <div class="gains five mb">
         {% for key, label, _ in scan_rows %}
           {{ gain_tile(label, p.scan[key] if key in p.scan else none, p.scan_rank[key], p.scan_of, p.scan[key]|dollars if key == 'mana' and key in p.scan else '') }}
         {% endfor %}
       </div>
-      <div class="section-title"><h2>Merits export</h2><span class="faint">{{ result.merits_label or '' }}</span></div>
+      <div class="section-title"><h2>Merits export</h2><span class="faint">{{ (result.merits_label or '')|nice_dates }}</span></div>
       <div class="gains">
         {% for key, label, _ in merit_rows %}
           {{ gain_tile(label, p.merits[key] if key in p.merits else none, p.merits_rank[key], p.merits_of, p.merits[key]|dollars if key == 'heal_mana' and key in p.merits else '') }}
@@ -115,14 +115,14 @@
         {% endfor %}
       </tr></thead>
       <tbody>
-        <tr class="section"><td colspan="{{ players|length + 1 }}">Scans{% if result.scan_label %} · {{ result.scan_label }}{% endif %}</td></tr>
+        <tr class="section"><td colspan="{{ players|length + 1 }}">Scans{% if result.scan_label %} · {{ result.scan_label|nice_dates }}{% endif %}</td></tr>
         {{ row('Highest power', players|map(attribute='power')|map('default', none)|list) }}
         {{ row('Power change', players|map(attribute='power_change')|map('default', none)|list) }}
         {% for key, label, _ in scan_rows %}
           {% set vals = [] %}{% for p in players %}{% set _ = vals.append(p.scan[key] if key in p.scan else none) %}{% endfor %}
           {{ row(label, vals, key == 'mana') }}
         {% endfor %}
-        <tr class="section"><td colspan="{{ players|length + 1 }}">Merits export{% if result.merits_label %} · {{ result.merits_label }}{% endif %}</td></tr>
+        <tr class="section"><td colspan="{{ players|length + 1 }}">Merits export{% if result.merits_label %} · {{ result.merits_label|nice_dates }}{% endif %}</td></tr>
         {% for key, label, _ in merit_rows %}
           {% set vals = [] %}{% for p in players %}{% set _ = vals.append(p.merits[key] if key in p.merits else none) %}{% endfor %}
           {{ row(label, vals, key == 'heal_mana') }}

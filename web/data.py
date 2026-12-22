@@ -409,6 +409,8 @@ async def overview(season):
                     if c:
                         sums[k] += lb.to_int(r.get(c, 0))
             top_mana, _ = lb.rank_table(gains, "mana", server=home, min_power=25_000_000, limit=10)
+            for e in top_mana:
+                e["alliance"] = ""      # everyone here is NVR, like the two lists beside it
             out["scan"] = {
                 "label": win["label"], "from": win["prev_title"], "to": win["latest_title"],
                 "players": players, "sums": sums, "top_mana": top_mana,
