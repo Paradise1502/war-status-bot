@@ -269,6 +269,26 @@ class Csv(unittest.TestCase):
         self.assertEqual(app._csv_safe(-5), -5)
 
 
+class DiscordCard(unittest.TestCase):
+    INFO = {"id": "1", "name": "Dana O'Neil", "server": "375", "highest_power": 100_000_000, "ranks": [],
+            "scan_history": [{"date": date(2026, 12, 20)}], "merits_history": []}
+
+    def test_ratio_and_troop_split(self):
+        info = {**self.INFO, "ranks": [{"rank": 3, "board": {"key": "efficiency"}}],
+                "merits_history": [{"date": date(2026, 12, 22), "merits": 10_000_000, "deads": 0, "heal_mana": 0}],
+                "troops": {"infantry": 7_500_000, "cavalry": 0, "archer": 0, "magic": 2_500_000}}
+        card = insights._discord_card("sos3b", info)
+        self.assertEqual(card["boxes"][1], {"label": "Merit ratio", "value": "10.0%", "rank": 3})  # Felix's own example
+        self.assertEqual([t["share"] for t in card["troops"]], [75, 0, 0, 25])
+        self.assertIn("22 Dec 2026", card["sub"])
+
+    def test_player_without_an_export(self):
+        card = insights._discord_card("sos3b", self.INFO)
+        self.assertEqual([b["value"] for b in card["boxes"]], [lb.fmt(100_000_000), "–", "–", "–"])
+        self.assertEqual({t["share"] for t in card["troops"]}, {0})
+        self.assertIn("20 Dec 2026", card["sub"])
+
+
 class Cache(unittest.TestCase):
     def test_visitors_share_one_build(self):
         calls = 0
