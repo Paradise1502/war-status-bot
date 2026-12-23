@@ -156,7 +156,7 @@ def _daily(hist, key):
 
 async def player_extras(season, lord_id, info):
     """What sits around the player's numbers: recent gains, per-zone progress,
-    last season at the same point, and a summary to paste into Discord."""
+    last season at the same point, and the numbers for the Discord picture."""
     async def load():
         lord = str(lord_id)
         out = {"headline": [], "zones": [], "last_season": None}
@@ -210,25 +210,27 @@ async def player_extras(season, lord_id, info):
             if rows:
                 out["last_season"] = {"label": data.season_cfg(prev_key)["label"], "day": day + 1, "rows": rows}
 
-        out["discord"] = _discord_summary(season, info, out)
+        out["card"] = _discord_card(season, info, out)
         return out
     return await data.cached(("player_extras", season, str(lord_id)), load)
 
 
-def _discord_summary(season, info, extras):
-    """Plain text for Discord: name, season, headline numbers and best ranks."""
-    fmt = lb.fmt
-    lines = [f"**{('[' + info['alliance'] + '] ') if info.get('alliance') else ''}{info['name']}**"
-             f" · {data.season_cfg(season)['label']} · {info['id']}"]
-    for h in extras["headline"]:
-        if h["value"] is None:
-            continue
-        extra = f" (+{fmt(h['recent']['week'])} in 7 days)" if h["recent"].get("week") else ""
-        lines.append(f"{h['label']}: {fmt(h['value'])}{extra}")
-    best = sorted(info["ranks"], key=lambda r: r["rank"])[:3]
-    if best:
-        lines.append("Best ranks: " + ", ".join(f"#{r['rank']} {r['board']['title']}" for r in best))
-    return "\n".join(lines)
+def _discord_card(season, info, extras):
+    """What web/static/card.js draws on the picture for Discord. Everything is ready to print."""
+    head = {h["key"]: h for h in extras["headline"]}
+    ranks = {r["board"]["key"]: r["rank"] for r in info["ranks"]}
+    dates = [h[-1]["date"] for h in (info["scan_history"], info["merits_history"]) if h]
+    fmt = lambda n: "–" if n is None else lb.fmt(n)
+    return {
+        "id": info["id"], "name": info["name"], "tag": (info["alliance"] or info["name"])[:4], "team": info["team"],
+        "server": data.server_label(info["server"]), "season": data.season_cfg(season)["label"],
+        "date": f"{max(dates):%d %b %Y}" if dates else "",
+        "power": fmt(info.get("highest_power")), "power_now": fmt(info.get("power")),
+        "stats": [{"label": label, "value": fmt(head[key]["value"]), "rank": ranks.get(board),
+                   "week": fmt(head[key]["recent"]["week"]) if head[key]["recent"].get("week") else None}
+                  for key, board, label in (("merits", "merits", "Merits"), ("deads", "deads", "T4/T5 deads"),
+                                            ("mana", "mana", "Mana gathered"), ("heal_mana", "manaused", "Mana used"))],
+    }
 
 
 # Rows of the side-by-side compare: (key, label, source history, history key).

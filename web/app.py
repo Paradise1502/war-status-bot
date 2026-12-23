@@ -105,7 +105,7 @@ def asset(name):
     return f"/static/{name}?v={hashlib.md5((HERE / 'static' / name).read_bytes()).hexdigest()[:8]}"
 
 
-templates.env.globals.update(css_url=asset("site.css"), js_url=asset("site.js"))
+templates.env.globals.update(css_url=asset("site.css"), js_url=asset("site.js"), card_js_url=asset("card.js"))
 
 
 # ---------------------------------------------------------------------------

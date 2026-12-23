@@ -269,6 +269,19 @@ class Csv(unittest.TestCase):
         self.assertEqual(app._csv_safe(-5), -5)
 
 
+class DiscordCard(unittest.TestCase):
+    def test_player_without_ranks_or_scans(self):
+        day = {"date": date(2026, 12, 22), "merits": 5_000_000, "deads": 0, "heal_mana": 0}
+        info = {"id": "1", "name": "Dana O'Neil", "alliance": "", "team": None, "server": "375",
+                "scan_history": [], "merits_history": [day], "ranks": [{"rank": 3, "board": {"key": "merits"}}]}
+        head = [{"key": k, "value": v, "recent": r} for k, v, r in
+                (("mana", None, {}), ("heal_mana", 0, {"week": 0}), ("merits", 5_000_000, {"week": 5_000_000}), ("deads", 0, {"week": 0}))]
+        card = insights._discord_card("sos3b", info, {"headline": head})
+        self.assertEqual((card["tag"], card["date"], card["power"]), ("Dana", "22 Dec 2026", "–"))
+        self.assertEqual(card["stats"][0], {"label": "Merits", "value": lb.fmt(5_000_000), "rank": 3, "week": lb.fmt(5_000_000)})
+        self.assertEqual(card["stats"][2], {"label": "Mana gathered", "value": "–", "rank": None, "week": None})
+
+
 class Cache(unittest.TestCase):
     def test_visitors_share_one_build(self):
         calls = 0
