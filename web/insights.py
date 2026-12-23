@@ -53,7 +53,7 @@ async def player(season, lord_id):
         if rows:
             last = rows[-1]["data"]
             out.update(found=True, name=last.get("name") or "?",
-                       alliance=last.get("alliance_tag", ""), server=_digits(last.get("home_server", "")),
+                       alliance=(last.get("alliance_tag") or "").strip("-"), server=_digits(last.get("home_server", "")),
                        power=lb.to_int(last.get("power")), highest_power=lb.to_int(last.get("highest_power")))
             for r in rows:
                 d = r["data"]
