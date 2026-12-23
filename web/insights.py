@@ -15,6 +15,7 @@ from web import boards, data
 
 MIN_POWER = data.MIN_POWER
 _digits = data._digits
+TROOP_ROWS = [r for r in data.MERIT_ROWS if r[0] in ("infantry", "cavalry", "archer", "magic")]
 
 
 def team_of(lord_id):
@@ -75,8 +76,10 @@ async def player(season, lord_id):
                 "healed": get("T4 Healed") + get("T5 Healed"),
             })
             if not out["found"]:
-                out.update(found=True, name=d.get("Character Name") or "?", server=server,
-                           highest_power=get("Historical Highest Power"))
+                out.update(found=True, name=d.get("Character Name") or "?", server=server)
+            # Scans can be days late, so the daily export counts here too
+            out["highest_power"] = max(out.get("highest_power", 0), get("Historical Highest Power"))
+            out["troops"] = {k: get(c) for k, _, c in TROOP_ROWS}
 
         if not out["found"]:
             return out
@@ -210,26 +213,34 @@ async def player_extras(season, lord_id, info):
             if rows:
                 out["last_season"] = {"label": data.season_cfg(prev_key)["label"], "day": day + 1, "rows": rows}
 
-        out["card"] = _discord_card(season, info, out)
+        out["card"] = _discord_card(season, info)
         return out
     return await data.cached(("player_extras", season, str(lord_id)), load)
 
 
-def _discord_card(season, info, extras):
-    """What web/static/card.js draws on the picture for Discord. Everything is ready to print."""
-    head = {h["key"]: h for h in extras["headline"]}
+def _discord_card(season, info):
+    """What web/static/card.js draws on the picture for Discord (layout picked by Felix 12-23)."""
     ranks = {r["board"]["key"]: r["rank"] for r in info["ranks"]}
-    dates = [h[-1]["date"] for h in (info["scan_history"], info["merits_history"]) if h]
+    last = info["merits_history"][-1] if info["merits_history"] else {}
+    day = last.get("date") or info["scan_history"][-1]["date"]
+    power, troops = info.get("highest_power") or 0, info.get("troops") or {}
+    troop_sum = sum(troops.values())
     fmt = lambda n: "–" if n is None else lb.fmt(n)
+    stat = lambda label, value, board: {"label": label, "value": value, "rank": ranks.get(board)}
     return {
-        "id": info["id"], "name": info["name"], "tag": (info["alliance"] or info["name"])[:4], "team": info["team"],
-        "server": data.server_label(info["server"]), "season": data.season_cfg(season)["label"],
-        "date": f"{max(dates):%d %b %Y}" if dates else "",
-        "power": fmt(info.get("highest_power")), "power_now": fmt(info.get("power")),
-        "stats": [{"label": label, "value": fmt(head[key]["value"]), "rank": ranks.get(board),
-                   "week": fmt(head[key]["recent"]["week"]) if head[key]["recent"].get("week") else None}
-                  for key, board, label in (("merits", "merits", "Merits"), ("deads", "deads", "T4/T5 deads"),
-                                            ("mana", "mana", "Mana gathered"), ("heal_mana", "manaused", "Mana used"))],
+        "id": info["id"], "name": info["name"],
+        "sub": " · ".join([data.server_label(info["server"]), data.season_cfg(season)["label"], f"{day:%d %b %Y}"]),
+        "merits": stat("Merits", fmt(last.get("merits")), "merits"),
+        "boxes": [
+            stat("Highest power", fmt(power or None), None),
+            # Merits as a share of highest power: the "Merits per 1M power" board in %
+            stat("Merit ratio", f"{100 * last['merits'] / power:.1f}%" if last and power else "–", "efficiency"),
+            stat("Mana used", fmt(last.get("heal_mana")), "manaused"),
+            stat("T4/T5 deads", fmt(last.get("deads")), "deads"),
+        ],
+        "troops": [{"key": k, "name": label.split()[0], "value": fmt(troops.get(k)), "rank": ranks.get(k),
+                    "share": round(100 * troops.get(k, 0) / troop_sum, 2) if troop_sum else 0}
+                   for k, label, _ in TROOP_ROWS],
     }
 
 
