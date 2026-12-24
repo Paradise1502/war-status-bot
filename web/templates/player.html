@@ -30,7 +30,7 @@
 {% else %}
 {% set sh = info.scan_history %}{% set mh = info.merits_history %}
 {% macro recent(key) %}{% set h = extras.headline|selectattr('key', 'equalto', key)|first %}{% if h and h.recent %}
-  <div class="recent"><span title="Since the data of {{ h.recent.last_from.strftime('%d %b') if h.recent.last_from else 'the season start' }}"><b>+{{ h.recent.last|fmt }}</b>last day</span><span><b>+{{ h.recent.week|fmt }}</b>last 7 days</span></div>
+  <div class="recent"><span title="Since the data of {{ h.recent.last_from.strftime('%d %b') if h.recent.last_from else 'the season start' }}"><b>+{{ h.recent.last|fmt }}</b>{% if h.recent.last_from and (h.recent.since - h.recent.last_from).days > 1 %}since {{ h.recent.last_from.strftime('%d %b') }}{% else %}last day{% endif %}</span><span><b>+{{ h.recent.week|fmt }}</b>last 7 days</span></div>
 {% endif %}{% endmacro %}
 <div class="pcard" data-enter="2">
   <div class="panel lit ident">

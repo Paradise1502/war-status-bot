@@ -314,3 +314,13 @@ class Cache(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_daily_spreads_scan_gaps():
+    from datetime import date
+    from web import insights
+    hist = [{"date": date(2026, 12, 20), "mana": 0}, {"date": date(2026, 12, 24), "mana": 400},
+            {"date": date(2026, 12, 25), "mana": 450}]
+    assert insights._daily(hist, "mana") == [
+        (date(2026, 12, 21), 100), (date(2026, 12, 22), 100), (date(2026, 12, 23), 100),
+        (date(2026, 12, 24), 100), (date(2026, 12, 25), 50)]
