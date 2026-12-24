@@ -153,8 +153,16 @@ def _recent(hist, key, source):
 
 
 def _daily(hist, key):
-    """[(date, gain since the previous point)] for bar charts."""
-    return [(b["date"], max(0, b[key] - a[key])) for a, b in zip(hist, hist[1:])]
+    """[(date, gain that day)] for bar charts. A gain across a gap of several days
+    (scans are not taken every day) is spread evenly over those days, so one bar
+    does not show four days of gathering as a single day."""
+    out = []
+    for a, b in zip(hist, hist[1:]):
+        days = max(1, (b["date"] - a["date"]).days)
+        gain = max(0, b[key] - a[key])
+        for i in range(days, 0, -1):
+            out.append((b["date"] - timedelta(days=i - 1), gain // days))
+    return out
 
 
 async def player_extras(season, lord_id, info):
