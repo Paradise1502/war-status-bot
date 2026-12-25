@@ -1,8 +1,8 @@
 """
 web/boards.py: every leaderboard the bot has, as data for the website.
 
-Each board matches a bot command: same source, same value, same minimum
-power. Scan boards rank gains between two daily scans; merits boards read
+A board with a command matches that bot command: same source, same value,
+same minimum power. Scan boards rank gains between two daily scans; merits boards read
 the in-game merits exports.
 """
 
@@ -18,6 +18,15 @@ def _efficiency(get):
 
 def _heal_mana(get):
     return data.healing_mana(get("T5 Healed"), get("T4 Healed"))
+
+
+# Dividing by almost no mana gives absurd numbers (up to 43,725,646% on last season's exports)
+MIN_MANA_USED = 10_000_000
+
+
+def _merits_per_mana(get):
+    mana = _heal_mana(get)
+    return 100 * get("Total Merits") / mana if mana >= MIN_MANA_USED else None
 
 
 BOARDS = [
@@ -48,6 +57,11 @@ BOARDS = [
          source="merits", value=_heal_mana, unit="mana",
          extras={"t5": "T5 Healed", "t4": "T4 Healed"},
          note="T5 healed x 60 + T4 healed x 15."),
+    dict(key="manaratio", group="Mana", title="Merits to mana used", unit="%",
+         source="merits", value=_merits_per_mana,
+         extras={"merits": "Total Merits", "mana": _heal_mana},
+         note="Merits divided by mana used on healing: a high % means many merits for little mana. "
+              "Players who used less than 10M mana aren't ranked."),
     # Combat (Felix 12-21: no kills or scan heals; deads from the export, T4/T5 only)
     dict(key="deads", group="Combat", title="T4/T5 deads", command="!topdeads",
          source="merits", value=data.t45_deads, min_power=25_000_000,

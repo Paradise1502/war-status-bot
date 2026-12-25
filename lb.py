@@ -212,7 +212,8 @@ def rank_table(table, value, *,
     Rank rows of a table.
 
     value: a column name, a list of column names (summed), or a callable
-           taking a getter function get(col) -> int.
+           taking a getter function get(col) -> int. A callable may return
+           None to leave a player out of the ranking.
 
     Returns (entries, total_eligible). Each entry is a dict with
     name / alliance / lord_id / power / value / extras.
@@ -256,7 +257,7 @@ def rank_table(table, value, *,
         except Exception:
             continue
 
-        if drop_zero and val == 0:
+        if val is None or (drop_zero and val == 0):
             continue
 
         entry = {
@@ -268,6 +269,9 @@ def rank_table(table, value, *,
         }
         if extra_cols:
             for label, col in extra_cols.items():
+                if callable(col):
+                    entry[label] = col(get)
+                    continue
                 resolved_col = find_col(headers, col)
                 entry[label] = to_int(r.get(resolved_col, 0)) if resolved_col else 0
         entries.append(entry)
