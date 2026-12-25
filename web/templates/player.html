@@ -69,8 +69,8 @@
       <div class="rank-grid">
         {% for r in info.ranks %}
         <a class="rank-row" href="/leaderboards?season={{ season }}&board={{ r.board.key }}&server={{ info.server }}">
-          <span class="t">{{ r.board.title }}{% if r.gap %}<small class="gap" title="{{ r.gap|full }} behind {{ r.gap_name }}">{{ r.gap|fmt }} to pass #{{ r.rank - 1 }}</small>{% elif r.lead %}<small class="gap lead" title="{{ r.lead|full }} ahead of {{ r.lead_name }}">Leading by {{ r.lead|fmt }}</small>{% endif %}</span>
-          <span class="v">{{ r.value|fmt }}</span>
+          <span class="t">{{ r.board.title }}{% if r.gap %}<small class="gap" title="{{ r.gap|board_value(r.board, true) }} behind {{ r.gap_name }}">{{ r.gap|board_value(r.board) }} to pass #{{ r.rank - 1 }}</small>{% elif r.lead %}<small class="gap lead" title="{{ r.lead|board_value(r.board, true) }} ahead of {{ r.lead_name }}">Leading by {{ r.lead|board_value(r.board) }}</small>{% endif %}</span>
+          <span class="v">{{ r.value|board_value(r.board) }}</span>
           <span class="rankpill {% if r.rank <= 10 %}top{% endif %}">#{{ r.rank }}</span><span class="rk">of {{ r.of }}</span>
         </a>
         {% else %}<p class="muted">No ranks yet. Ranks only count players with 50M+ highest power.</p>{% endfor %}

@@ -15,7 +15,7 @@ from unittest import mock
 
 import db
 import lb
-from web import app, auth, config, data, insights
+from web import app, auth, boards, config, data, insights
 
 
 class Windows(unittest.TestCase):
@@ -267,6 +267,21 @@ class Csv(unittest.TestCase):
         self.assertEqual(app._csv_safe("-5"), "'-5")
         self.assertEqual(app._csv_safe("Blink"), "Blink")
         self.assertEqual(app._csv_safe(-5), -5)
+
+
+class MeritsToMana(unittest.TestCase):
+    def test_ranking(self):
+        head = ["Character ID", "Character Name", "Historical Highest Power", "Total Merits", "T5 Healed", "T4 Healed"]
+        rows = [["1", "Frugal", "60000000", "2000000", "200000", "0"],     # 2M merits on 12M mana
+                ["2", "Spender", "60000000", "2000000", "2000000", "0"],   # 2M on 120M
+                ["3", "No merits", "60000000", "0", "200000", "0"],
+                ["4", "No mana", "60000000", "9000000", "0", "1"]]         # would be 60,000,000%
+        with mock.patch.object(data, "merits_stack", mock.AsyncMock(return_value=([head] + rows, ["375"], ""))):
+            board = boards.get("manaratio")
+            res = asyncio.run(boards._rank(board, "sos3b", "season", "375", True, 0))
+        self.assertEqual([(e["name"], app.board_value(e["value"], board)) for e in res["entries"]],
+                         [("Frugal", "16.67%"), ("Spender", "1.67%"), ("No merits", "0.00%")])
+        self.assertEqual((res["entries"][0]["merits"], res["entries"][0]["mana"]), (2_000_000, 12_000_000))
 
 
 class SeasonTotal(unittest.TestCase):

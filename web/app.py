@@ -119,6 +119,13 @@ def fmt(n):
     return lb.fmt(int(n))
 
 
+def board_value(n, board, exact=False):
+    """A leaderboard value: 12.3M, or 5.29% on a % board. exact: every digit, for tooltips."""
+    if board.get("unit") == "%":
+        return f"{n:.2f}%"
+    return full(n) if exact else fmt(n)
+
+
 def nice_dates(text):
     """'2026-12-20' -> '20 Dec' anywhere in a label."""
     return re.sub(r"\d{4}-\d\d-\d\d", lambda m: f"{date.fromisoformat(m[0]):%d %b}", str(text or ""))
@@ -169,7 +176,7 @@ def server_color(server):
     return f"#{mix(r, tr):02x}{mix(g, tg):02x}{mix(b, tb):02x}"
 
 
-templates.env.filters.update(fmt=fmt, full=full, nice_dates=nice_dates, signed=signed, ago=ago, recent=recent,
+templates.env.filters.update(fmt=fmt, full=full, board_value=board_value, nice_dates=nice_dates, signed=signed, ago=ago, recent=recent,
                              server_color=server_color,
                              dollars=lambda n: f"${data.mana_dollars(n or 0):,}",
                              server=lambda s: lb.server_label(str(s)) if s else "")
@@ -412,7 +419,7 @@ async def leaderboards_page(request: Request):
     if q.get("format") == "csv" and "entries" in result:
         extras = [k for k in board.get("extras", {})]
         rows = [[i, e["lord_id"], e["name"], e["alliance"], e.get("server", ""), e["power"],
-                 e["value"], *[e.get(k, 0) for k in extras]]
+                 round(e["value"], 2), *[e.get(k, 0) for k in extras]]
                 for i, e in enumerate(result["entries"], 1)]
         return csv_response(f"nvr_{board['key']}_{ctx['season']}_{server}.csv",
                             ["rank", "lord_id", "name", "alliance", "server", "power",
