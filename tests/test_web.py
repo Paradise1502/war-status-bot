@@ -269,6 +269,16 @@ class Csv(unittest.TestCase):
         self.assertEqual(app._csv_safe(-5), -5)
 
 
+class SeasonTotal(unittest.TestCase):
+    def test_counts_the_whole_season(self):
+        rows = {"375": {"merits": 5, "players": 1}, "60": {"merits": 9, "players": 1}}
+        stats = mock.AsyncMock(return_value=(rows, {}, "Season to date"))
+        with mock.patch.object(insights, "server_stats", stats):
+            total = asyncio.run(insights.season_total("sos3b"))
+        stats.assert_awaited_once_with("sos3b", "season", "season")
+        self.assertEqual([r["servers"][0]["id"] for r in total["table"]], ["60", "375"])  # best merits first
+
+
 class DiscordCard(unittest.TestCase):
     INFO = {"id": "1", "name": "Dana O'Neil", "server": "375", "highest_power": 100_000_000, "ranks": [],
             "scan_history": [{"date": date(2026, 12, 20)}], "merits_history": []}

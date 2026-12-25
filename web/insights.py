@@ -471,6 +471,14 @@ async def zones_summary(season):
     return out
 
 
+async def season_total(season):
+    """Every alliance from the season start to the latest export: the tab next to the zones."""
+    per_server, _, label = await server_stats(season, "season", "season")
+    end = data.season_cfg(season)["end"]
+    return {"table": _zone_table(per_server, data.season_servers(season)), "label": label,
+            "over": bool(end and end < date.today())}
+
+
 async def zone_detail(season, zone):
     """One zone: its fights, every alliance in it, top players and day-by-day trends."""
     if zone.get("upcoming"):

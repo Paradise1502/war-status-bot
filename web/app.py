@@ -56,6 +56,7 @@ async def _warm_once():
     window = data.window_from_form(None, None, None)
     await data.overview(season)
     await insights.zones_summary(season)
+    await insights.season_total(season)
     await data.movers(season)
     for zone in data.season_zones(season):
         await insights.zone_detail(season, zone)
@@ -549,6 +550,9 @@ async def zones_page(request: Request):
     user = await need_user(request)
     ctx = await season_context(request)
     zones = data.season_zones(ctx["season"])
+    if request.query_params.get("zone") == "total":
+        return page(request, "zones.html", user, "zones", zones=zones, zone=None, zone_index="total",
+                    total=await insights.season_total(ctx["season"]), **ctx)
     try:
         zone_index = int(request.query_params.get("zone", "-1"))
     except ValueError:
