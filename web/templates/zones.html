@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_macros.html" import season_select, top_list %}
-{% block title %}{{ zone.name if zone else 'Zones' }}{% endblock %}
+{% block title %}{{ 'Season total' if total else zone.name if zone else 'Zones' }}{% endblock %}
 
 {# How far current power is below the highest #}
 {% macro down(r, short=false) %}{% if r.power and r.power_now %}<small class="down" title="{{ (r.power - r.power_now)|full }} below the highest">{% if not short %}{{ (r.power - r.power_now)|fmt }} down · {% endif %}{{ (100 - 100 * r.power_now / r.power)|round|int }}%{% if short %} down{% endif %}</small>{% endif %}{% endmacro %}
@@ -19,27 +19,54 @@
   {% endfor %}
 {% endmacro %}
 
+{% macro alliance_table(table, now_label) %}
+  {% set top_m = [table|map(attribute='merits')|max if table else 0, 1]|max %}
+  <div class="panel mb" data-enter="3">
+    <table class="wide">
+      <thead><tr><th class="rank">#</th><th>Alliance</th><th class="num">Players</th><th class="num">Merits</th><th class="barcol" style="width:16%"><span class="sr-only">Share of the leader</span></th>
+        <th class="num">T4/T5 deads</th><th class="num">Healed</th><th class="num">Mana used</th><th class="num">Highest power</th><th class="num">{{ now_label }}</th></tr></thead>
+      <tbody>
+      {% for r in table %}{% set s = r.servers[0] %}{% set nx = s.has_export is defined and not s.has_export %}
+        <tr {% if s.id == '375' %}class="home-row"{% endif %}>
+          <td class="rank">{% if loop.index <= 3 %}<span class="medal m{{ loop.index }}">{{ loop.index }}</span>{% else %}{{ loop.index }}{% endif %}</td>
+          <td><span class="itag" style="--c: {{ s.id|server_color }}">{{ s.id|server }}</span></td>
+          <td class="n dim" data-label="Players">{{ r.players }}</td>
+          <td class="n big" data-label="Merits">{% if nx %}<span class="faint" style="font-size:12px">no export</span>{% else %}{{ r.merits|fmt }}{% endif %}</td>
+          <td><div class="bar"><i style="width: {{ (100 * r.merits / top_m)|round(1) }}%"></i></div></td>
+          <td class="n dim" data-label="T4/T5 deads">{{ '—' if nx else r.deads|fmt }}</td>
+          <td class="n dim" data-label="Healed">{{ '—' if nx else r.healed|fmt }}</td><td class="n dim" data-label="Mana used">{{ '—' if nx else r.heal_mana|fmt }}</td><td class="n dim" data-label="Highest power">{{ r.power|fmt }}</td><td class="n dim" data-label="{{ now_label }}">{{ r.power_now|fmt if r.power_now else '—' }}{{ down(r, true) }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% endmacro %}
+
 {% block content %}
 <div data-swap>
 <section class="hero" data-enter>
   <div>
-    <div class="eyebrow">{% for s in seasons if s.key == season %}{{ s.label }}{% endfor %}{% if zone %} · {{ zone.label if zone.start else 'whole season' }}{% endif %}</div>
-    <h1>{{ zone.name if zone else 'Zones' }}</h1>
-    <p>{% if zone and zone.event %}A one-day fight on {{ zone.start.strftime('%d %b') }} (UTC), each side against its own opponents. The numbers are everything gained that day and appear the morning after.{% elif zone and zone.everyone %}Every alliance in the season fights here.{% elif zone %}Every alliance fights in this zone, each against its own opponents.{% endif %}
+    <div class="eyebrow">{% for s in seasons if s.key == season %}{{ s.label }}{% endfor %}{% if total %} · whole season{% elif zone %} · {{ zone.label if zone.start else 'whole season' }}{% endif %}</div>
+    <h1>{{ 'Season total' if total else zone.name if zone else 'Zones' }}</h1>
+    <p>{% if total %}Everything each alliance has done since the season started, in and out of the zones.{% elif zone and zone.event %}A one-day fight on {{ zone.start.strftime('%d %b') }} (UTC), each side against its own opponents. The numbers are everything gained that day and appear the morning after.{% elif zone and zone.everyone %}Every alliance in the season fights here.{% elif zone %}Every alliance fights in this zone, each against its own opponents.{% endif %}
       Players with 50M+ highest power. The numbers come from each server's daily export. Units healed counts healing paid with resources, not free healing.</p>
   </div>
   <div class="hero-side">
-    {% if zones|length > 1 %}
     <nav class="seg" aria-label="Zones">
       {% for z in zones %}<a href="?season={{ season }}&zone={{ z.index }}" data-prefetch {% if z.index == zone_index %}aria-current="true"{% endif %}>{{ z.name }}</a>{% endfor %}
+      <a href="?season={{ season }}&zone=total" data-prefetch {% if total %}aria-current="true"{% endif %}>Season total</a>
     </nav>
-    {% endif %}
     {% if detail and detail.result and detail.result.fights %}<button class="btn ghost" type="button" data-copy="{{ detail.result.text }}">Copy for Discord</button>{% endif %}
     <form class="filters" method="get" data-live>{{ season_select(seasons, season) }}<input type="hidden" name="zone" value="{{ zone_index }}"></form>
   </div>
 </section>
 
-{% if not zone %}
+{% if total %}
+  {% if total.table %}
+  <div class="section-title" data-enter="3"><h2>Every alliance this season</h2><span class="faint">{{ total.label|nice_dates }}</span></div>
+  {{ alliance_table(total.table, 'Power at the end' if total.over else 'Current power') }}
+  {% else %}<div class="notice" data-enter="2">No exports for this season yet.</div>{% endif %}
+{% elif not zone %}
 <div class="notice" data-enter="2">The zones for this season aren't set up yet. Tell Claude which alliances fight each other in each zone, and the dates of each zone.</div>
 {% else %}
   {% if not zone.start %}<div class="notice" data-enter="2">The dates of {{ zone.name }} aren't set yet, so this page shows the whole season so far.</div>
@@ -94,26 +121,7 @@
   {% endfor %}
 
   <div class="section-title" data-enter="3"><h2>Every alliance in {{ zone.name }}</h2><span class="faint">{{ zone.label if zone.start else (detail.label or '') }}</span></div>
-  {% set top_m = [detail.table|map(attribute='merits')|max if detail.table else 0, 1]|max %}
-  <div class="panel mb" data-enter="3">
-    <table class="wide">
-      <thead><tr><th class="rank">#</th><th>Alliance</th><th class="num">Players</th><th class="num">Merits</th><th class="barcol" style="width:16%"><span class="sr-only">Share of the leader</span></th>
-        <th class="num">T4/T5 deads</th><th class="num">Healed</th><th class="num">Mana used</th><th class="num">Highest power</th><th class="num">{{ now_label }}</th></tr></thead>
-      <tbody>
-      {% for r in detail.table %}{% set s = r.servers[0] %}{% set nx = s.has_export is defined and not s.has_export %}
-        <tr {% if s.id == '375' %}class="home-row"{% endif %}>
-          <td class="rank">{% if loop.index <= 3 %}<span class="medal m{{ loop.index }}">{{ loop.index }}</span>{% else %}{{ loop.index }}{% endif %}</td>
-          <td><span class="itag" style="--c: {{ s.id|server_color }}">{{ s.id|server }}</span></td>
-          <td class="n dim" data-label="Players">{{ r.players }}</td>
-          <td class="n big" data-label="Merits">{% if nx %}<span class="faint" style="font-size:12px">no export</span>{% else %}{{ r.merits|fmt }}{% endif %}</td>
-          <td><div class="bar"><i style="width: {{ (100 * r.merits / top_m)|round(1) }}%"></i></div></td>
-          <td class="n dim" data-label="T4/T5 deads">{{ '—' if nx else r.deads|fmt }}</td>
-          <td class="n dim" data-label="Healed">{{ '—' if nx else r.healed|fmt }}</td><td class="n dim" data-label="Mana used">{{ '—' if nx else r.heal_mana|fmt }}</td><td class="n dim" data-label="Highest power">{{ r.power|fmt }}</td><td class="n dim" data-label="{{ now_label }}">{{ r.power_now|fmt if r.power_now else '—' }}{{ down(r, true) }}</td>
-        </tr>
-      {% endfor %}
-      </tbody>
-    </table>
-  </div>
+  {{ alliance_table(detail.table, now_label) }}
 
   {% if trend_charts %}
   <div class="section-title" data-enter="3"><h2>Day by day</h2><span class="faint">{% if zone.start %}Counted from the first day of {{ zone.name }}{% else %}Merits season to date{% endif %}</span></div>
